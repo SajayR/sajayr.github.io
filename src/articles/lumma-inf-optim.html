@@ -1,0 +1,439 @@
+<p>Now, even before you read this, let me preface the post with the fact that this was my first real attempt at inference engineering. I work in ML/DL, so I had some useful background, but I was learning a lot of this as I went.<br/>
+But I figured frontier agents, some intuition, memory about some tweets, and a ton of tokens were a pretty good place to start :)</p>
+<p>So here we go with an entire night's worth of inference optimization on a Radeon RX 7900 XTX to speed up FrontiersMind's Lumma Fev model.</p>
+<p>glhf :D</p>
+<h2 id="section-a-quick-intro-to-lumma-and-decision-models" tabindex="-1">A quick intro to Lumma (and decision models)</h2>
+<figure class="article-figure"><div class="figure-image"><img alt="Lumma takes a customer message and questions about team and urgency, then returns option probabilities in one forward pass." decoding="async" height="680" loading="lazy" src="/blogs/lumma-inf-optim/lumma-decisions.png" width="1568"/>
+</div><figcaption class="figure-caption"><em>Image: <a href="https://huggingface.co/FrontiersMind">FrontiersMind</a>.</em></figcaption></figure>
+<p><a href="https://huggingface.co/FrontiersMind/Lumma-fev-4B-v2">Lumma</a> is a family of decision models: give it some context, a question and a set of choices, and it returns a probability for each choice in one forward pass. The example above asks which team should handle a request and whether it's urgent. That's the work we're speeding up here.<br/>
+The model is built on top of the Qwen3.5 arch (pretty smart since this also lets the model inherit the ecosystem that builds up around Qwen models, thanks to the r/LocalLlama people :P), and uses Gated DeltaNet layers mixed in with traditional full attention.</p>
+<h2 id="section-baseline-perf" tabindex="-1">Baseline Perf</h2>
+<p>With the Qwen3.5 arch, the FrontiersMind team aptly already include a note at the bottom of the <a href="https://huggingface.co/FrontiersMind/Lumma-fev-4B-v2">model page</a>:</p>
+<blockquote>
+<p>For speed, also install the <code>flash-linear-attention</code> and <code>causal-conv1d</code> kernels; without them transformers uses slower PyTorch code.</p>
+</blockquote>
+<p>So both kernels had to be included in our baseline to beat.</p>
+<p class="table-caption" id="benchmark-caption-1"><strong>Median model-forward and decision-readout latency, in milliseconds</strong>, with inputs already on the GPU. Batch × tokens means decision rows × tokens per row; “Neither” has both optional kernels disabled.</p>
+<div class="article-benchmark"><div aria-label="Workload for benchmark 1" class="workload-controls" role="group"><button aria-controls="benchmark-table-1" aria-pressed="true" data-workload="light" type="button">Light</button><button aria-controls="benchmark-table-1" aria-pressed="false" data-workload="heavy" type="button">Heavy</button></div><div aria-labelledby="benchmark-caption-1" class="article-table" role="region" tabindex="0"><table data-columns="7" id="benchmark-table-1">
+<thead>
+<tr>
+<th scope="col">Suite</th>
+<th scope="col" style="text-align:right">Batch × tokens</th>
+<th scope="col" style="text-align:right">Neither</th>
+<th scope="col" style="text-align:right">FLA only</th>
+<th scope="col" style="text-align:right">Conv only</th>
+<th scope="col" style="text-align:right">FLA + conv (our baseline)</th>
+<th scope="col" style="text-align:right">Speedup vs neither</th>
+</tr>
+</thead>
+
+<tbody data-workload="light"><tr>
+<td>Quick</td>
+<th scope="row" style="text-align:right">1 × 128</th>
+<td style="text-align:right">48.26</td>
+<td style="text-align:right">38.26</td>
+<td style="text-align:right">46.93</td>
+<td style="text-align:right"><strong>36.22</strong></td>
+<td style="text-align:right">1.33×</td>
+</tr><tr>
+<td>Quick</td>
+<th scope="row" style="text-align:right">1 × 512</th>
+<td style="text-align:right">127.11</td>
+<td style="text-align:right">100.79</td>
+<td style="text-align:right">121.15</td>
+<td style="text-align:right"><strong>97.82</strong></td>
+<td style="text-align:right">1.30×</td>
+</tr><tr>
+<td>Quick</td>
+<th scope="row" style="text-align:right">1 × 2,048</th>
+<td style="text-align:right">583.27</td>
+<td style="text-align:right">442.08</td>
+<td style="text-align:right">494.82</td>
+<td style="text-align:right"><strong>378.39</strong></td>
+<td style="text-align:right">1.54×</td>
+</tr><tr>
+<td>Quick</td>
+<th scope="row" style="text-align:right">4 × 512</th>
+<td style="text-align:right">471.08</td>
+<td style="text-align:right">427.73</td>
+<td style="text-align:right">483.13</td>
+<td style="text-align:right"><strong>352.90</strong></td>
+<td style="text-align:right">1.33×</td>
+</tr></tbody><tbody data-workload="heavy" hidden=""><tr>
+<td>Large</td>
+<th scope="row" style="text-align:right">8 × 2,048</th>
+<td style="text-align:right">3,979</td>
+<td style="text-align:right">3,295</td>
+<td style="text-align:right">3,659</td>
+<td style="text-align:right"><strong>2,853</strong></td>
+<td style="text-align:right">1.39×</td>
+</tr><tr>
+<td>Large</td>
+<th scope="row" style="text-align:right">16 × 2,048</th>
+<td style="text-align:right">8,027</td>
+<td style="text-align:right">6,600</td>
+<td style="text-align:right">7,507</td>
+<td style="text-align:right"><strong>5,764</strong></td>
+<td style="text-align:right">1.39×</td>
+</tr><tr>
+<td>Large</td>
+<th scope="row" style="text-align:right">8 × 4,096</th>
+<td style="text-align:right">8,620</td>
+<td style="text-align:right">7,343</td>
+<td style="text-align:right">7,846</td>
+<td style="text-align:right"><strong>6,201</strong></td>
+<td style="text-align:right">1.39×</td>
+</tr><tr>
+<td>Large</td>
+<th scope="row" style="text-align:right">4 × 8,192</th>
+<td style="text-align:right">10,022</td>
+<td style="text-align:right">8,897</td>
+<td style="text-align:right">8,863</td>
+<td style="text-align:right"><strong>7,386</strong></td>
+<td style="text-align:right">1.36×</td>
+</tr></tbody></table></div></div>
+<p>With both enabled, we had our starting point.</p>
+<h2 id="section-the-first-rabbit-hole-the-gdn-layers" tabindex="-1">The first rabbit hole, the GDN layers.</h2>
+<p>With <code>flash-linear-attention</code> and <code>causal-conv1d</code> enabled, we have a faster baseline and a more difficult inference pipeline to beat.<br/>
+Lucky for me, I have a vague memory of <a href="https://x.com/iofu728/status/2049182906942153067">this tweet</a> and found it in my bookmarks so yay.<br/>
+(psst in case you didn't open the tweet, it's about FlashQLA)<br/>
+With Lumma 4B being built out of 24 GDN layers (and 8 are traditional attn), a useful change to GDN would get exercised <em>twenty-four times</em> in one forward pass, and hence the first direction to send my agents to investigate was obvious: fuse more of Lumma's Gated DeltaNet forward pass.</p>
+<figure class="article-figure article-figure-gdn"><div class="figure-image"><img alt="Gated DeltaNet block, read from bottom to top: projected inputs pass through short convolutions and normalization into the gated delta rule; output normalization, gating and a linear projection follow." decoding="async" height="409" loading="lazy" src="/blogs/lumma-inf-optim/gated-deltanet-figure.svg" width="744"/>
+</div><figcaption class="figure-caption"><em>The GDN block, read from bottom to top. The short convolutions sit before the memory update, followed by the norm and an output gate. Cropped from Figure 1 in <a href="https://arxiv.org/html/2412.06464#S3.F1">Yang et al., Gated Delta Networks</a>.</em></figcaption></figure>
+<aside class="article-explainer"><p>With GDN as the target, the interesting bit is first understanding how GDN remembers things. Each head carries a running matrix of state. A new token decays that state, checks what it would predict for the current key, and writes back a correction. The query then reads from the updated state. Leaving normalization and scaling aside, the idea looks like this:</p><p>With GDN as the target, the interesting bit is first understanding how GDN remembers things - Each head carries a running matrix of state, and a new incoming token decays it, and then checks what it would predict for the current key, and then writes back a correction, which is where the query reads from next.<br/>
+Leaving normalization and scaling aside, the idea looks like this:</p>
+<pre><code class="language-python">state *= decay
+correction = beta * (value - key @ state)
+state += outer(key, correction)
+output = query @ state
+</code></pre>
+<p>That little recurrence is easy to read but executing it token by token would leave a GPU waiting on a pretty long chain of small ops. This GPU-starvation is countered by a chunking approach to GDN to group tokens together so that more of the work becomes matmuls, our beloved.</p>
+<p>Within a chunk, token 1’s write changes what token 2 reads from memory; token 3 is affected by both earlier writes and so on, and how strongly one write affects another token’s memory lookup depends on the dot product between their keys. We compute all those key-to-key dot products together with K @ K.T, then weight them by the decay and write gates.<br/>
+Since each token depends only on earlier tokens, these dependencies form a <em>lower-triangular system</em>: there are no entries for future tokens affecting past ones. The triangular solve accounts for that chain of corrections and lets us express the chunk's work using the state at its start. And once that state arrives, matrix ops can produce the outputs and the state to pass to the next chunk.<br/>
+We still move through the sequence chunk by chunk, but much of the work now runs as batched matrix ops.</p>
+<p>But with the groundwork out of the way, lets get to work.</p>
+</aside>
+<h2 id="section-so-how-do-we-optimize-gdn-s-inference" tabindex="-1">So how do we optimize GDN's inference</h2>
+<p>After going through the FlashQLA paper, the agents started by reading our installed FLA code(from the FrontiersMind's team recommendation) and found that it already fused part of chunk preparation, making it clear that we weren't going to achieve the 2-3x forward pass speed-up that the FlashQLA paper quotes on their H200 benchmarks, but there was still a lot of remaining stages and the work around them.</p>
+<p>Another important point is that <a href="https://github.com/QwenLM/FlashQLA/tree/a14dbf3474514e1674526431e960325f72081e9f">FlashQLA's implementation</a> targets only NVIDIA GPUs and CUDA. Our card was a Radeon RX 7900 XTX.</p>
+<p>So taking the FlashQLA source as a reference, the agents built new kernels in Triton for our ROCm card, primarily bringing over the parts of FQLA that our FLA (this entire sentence is an abbreviation soup :P) baseline didn't include - combining useful stages, reusing intermediate results, and keeping temp results inside the fused kernels so that other pieces could use them without additional to-and-fro through GPU memory.</p>
+<p>So lets walk through what we did.</p>
+<div class="article-process">
+<h3 id="section-giving-the-data-fewer-errands" tabindex="-1">So, what could we actually fuse?</h3>
+<p>One useful detail was sitting in the head geometry. Each query/key head serves two value heads, but the stock wrapper physically repeated the query and key tensors before calling FLA. Our preparation kernel could consume the grouped inputs directly, mapping a value head back to its shared query/key head with a simple index calculation.</p>
+<p>And yay, that removed an upfront duplication step, but the larger change was to reorganize the forward pass around three stages:</p>
+<pre><code class="language-text">prepare chunks → advance state and produce output → normalize and gate
+</code></pre>
+<p>The first stage, Preparation, combined query/key normalization, gate activation, decay, causal scores, and the triangular solve along with building the transformed keys and values that the recurrence would need.</p>
+<p>In the next, we combined state propagation with output computation. As a chunk advanced the running state, the same program could also produce its output and we no longer needed a copy of the recurrent state for every chunk, or a global tensor of corrected values for another kernel to consume.</p>
+<p>The final stage fused gated RMSNorm...kinda speaks for itself.</p>
+<p>There were still intermediate buffers. The dense input and output projections also kept using their existing GEMMs but thats for later :)</p>
+<h3 id="section-letting-the-compiler-choose" tabindex="-1">When fusion runs out of registers :(</h3>
+<p>Putting more work in a kernel creates its own problem: more values may need to stay alive at once. An early profile showed register spilling. The compiler was running out of room for some of those values and placing them in scratch memory (and in turn slowing runs down), and removing an explicit intermediate tensor from the Python code does not guarantee that the GPU will keep everything neatly in registers.</p>
+<p>The solution was to change the schedule inside preparation. Query/key results and scores could be stored earlier; value data could be loaded later. That shortened the time different intermediates overlapped. It was the same computation, but just rearranged to ask less of the register file at once.</p>
+<p>Next we swept chunk sizes, value tiles, the orientation of the recurrent state, and how many warps should work on a program. One state-layout change made a recorded operator test roughly <strong>five times slower</strong>. A larger, 64-token chunk also lost in our implementation.<br/>
+It could be interesting to dig into why, but since we're short on time, we've gotta let the timings be the judge and move on.</p>
+<h3 id="section-and-the-convolution-op" tabindex="-1">And the convolution op</h3>
+<p>There was another operation next to all this work: the four-tap causal convolution in the GDN block.</p>
+<p>By this point, folding it into preparation was an obvious experiment to try.</p>
+<p>We implemented that variant too. Now preparation could load the projected inputs, apply the convolution and SiLU, normalize the heads, activate the gates, and carry on into the chunk math.<br/>
+And for larger batched workloads, this worked well but got beaten by the existing causal-conv1d kernel followed by our fused GDN path across most of the smaller tests. So it was pretty obvious to branch which route to choose based on the workload.<br/>
+Smaller jobs use 32-token chunks with the installed convolution. Larger batched workloads use 16-token chunks with convolution folded into preparation.</p>
+<h3 id="section-from-2-5-to-2-2" tabindex="-1">From 2^5 calls to 2^2</h3>
+<p>The final profiler shows a pretty cool result - per GDN layer, the baseline path from convolution through gated normalization launched <strong>32 GPU kernels</strong>. Our small-request path used <strong>four</strong>. The large-batch path used <strong>three</strong>.<br/>
+So lets look at the results at this checkpoint with our work on GDN done for now -</p>
+</div>
+<p class="table-caption" id="benchmark-caption-2"><strong>Per-layer convolution-through-gated-RMSNorm pipeline latency (ms).</strong> Dense projections are outside this eval</p>
+<div class="article-benchmark"><div aria-label="Workload for benchmark 2" class="workload-controls" role="group"><button aria-controls="benchmark-table-2" aria-pressed="true" data-workload="light" type="button">Light</button><button aria-controls="benchmark-table-2" aria-pressed="false" data-workload="heavy" type="button">Heavy</button></div><div aria-labelledby="benchmark-caption-2" class="article-table" role="region" tabindex="0"><table data-columns="5" id="benchmark-table-2">
+<thead>
+<tr>
+<th scope="col">Batch × tokens</th>
+<th scope="col" style="text-align:right">Stock pipeline</th>
+<th scope="col" style="text-align:right">Our pipeline</th>
+<th scope="col" style="text-align:right">Speedup</th>
+<th scope="col" style="text-align:right">GPU launches, stock → ours</th>
+</tr>
+</thead>
+
+<tbody data-workload="light"><tr>
+<th scope="row">1 × 128</th>
+<td style="text-align:right">0.208</td>
+<td style="text-align:right">0.089</td>
+<td style="text-align:right">2.34×</td>
+<td style="text-align:right">32 → 4</td>
+</tr><tr>
+<th scope="row">1 × 512</th>
+<td style="text-align:right">0.494</td>
+<td style="text-align:right">0.234</td>
+<td style="text-align:right">2.11×</td>
+<td style="text-align:right">32 → 4</td>
+</tr><tr>
+<th scope="row">1 × 2,048</th>
+<td style="text-align:right">1.867</td>
+<td style="text-align:right">0.949</td>
+<td style="text-align:right">1.97×</td>
+<td style="text-align:right">32 → 4</td>
+</tr><tr>
+<th scope="row">4 × 512</th>
+<td style="text-align:right">1.700</td>
+<td style="text-align:right">0.915</td>
+<td style="text-align:right">1.86×</td>
+<td style="text-align:right">32 → 4</td>
+</tr></tbody><tbody data-workload="heavy" hidden=""><tr>
+<th scope="row">8 × 2,048</th>
+<td style="text-align:right">19.110</td>
+<td style="text-align:right">7.446</td>
+<td style="text-align:right">2.57×</td>
+<td style="text-align:right">32 → 3</td>
+</tr><tr>
+<th scope="row">16 × 2,048</th>
+<td style="text-align:right">40.493</td>
+<td style="text-align:right">14.239</td>
+<td style="text-align:right">2.84×</td>
+<td style="text-align:right">32 → 3</td>
+</tr><tr>
+<th scope="row">8 × 4,096</th>
+<td style="text-align:right">45.765</td>
+<td style="text-align:right">14.691</td>
+<td style="text-align:right">3.12×</td>
+<td style="text-align:right">32 → 3</td>
+</tr><tr>
+<th scope="row">4 × 8,192</th>
+<td style="text-align:right">54.452</td>
+<td style="text-align:right">15.852</td>
+<td style="text-align:right">3.44×</td>
+<td style="text-align:right">32 → 3</td>
+</tr></tbody></table></div></div>
+<p>For a single 128-token request, one GDN layer's convolution-through-normalization pipeline went from roughly <strong>0.21 ms to 0.09 ms</strong>. For a batch of four 8,192-token sequences, it went from <strong>54.45 ms to 15.85 ms</strong>, about <strong>3.4× faster</strong><br/>
+(sadly this is still the timings for the convolution-through-normalization pipeline, and excludes the dense projections. A 3.4x improvement on the full pipeline would have been fun to show around :P).</p>
+<p class="table-caption" id="benchmark-caption-3"><strong>Whole-model forward and decision-readout latency (ms), with inputs already on the GPU.</strong> The comparison is baseline FLA + causal-conv1d versus that setup with our GDN specialization.</p>
+<div class="article-benchmark"><div aria-label="Workload for benchmark 3" class="workload-controls" role="group"><button aria-controls="benchmark-table-3" aria-pressed="true" data-workload="light" type="button">Light</button><button aria-controls="benchmark-table-3" aria-pressed="false" data-workload="heavy" type="button">Heavy</button></div><div aria-labelledby="benchmark-caption-3" class="article-table" role="region" tabindex="0"><table data-columns="4" id="benchmark-table-3">
+<thead>
+<tr>
+<th scope="col">Batch × tokens</th>
+<th scope="col" style="text-align:right">Stock FLA + conv</th>
+<th scope="col" style="text-align:right">With our GDN path</th>
+<th scope="col" style="text-align:right">Speedup</th>
+</tr>
+</thead>
+
+<tbody data-workload="light"><tr>
+<th scope="row">1 × 128</th>
+<td style="text-align:right">35.39</td>
+<td style="text-align:right">30.74</td>
+<td style="text-align:right">1.15×</td>
+</tr><tr>
+<th scope="row">1 × 512</th>
+<td style="text-align:right">90.60</td>
+<td style="text-align:right">83.14</td>
+<td style="text-align:right">1.09×</td>
+</tr><tr>
+<th scope="row">1 × 2,048</th>
+<td style="text-align:right">371.35</td>
+<td style="text-align:right">352.25</td>
+<td style="text-align:right">1.05×</td>
+</tr><tr>
+<th scope="row">4 × 512</th>
+<td style="text-align:right">347.72</td>
+<td style="text-align:right">331.78</td>
+<td style="text-align:right">1.05×</td>
+</tr></tbody><tbody data-workload="heavy" hidden=""><tr>
+<th scope="row">8 × 2,048</th>
+<td style="text-align:right">2,842.11</td>
+<td style="text-align:right">2,582.14</td>
+<td style="text-align:right">1.10×</td>
+</tr><tr>
+<th scope="row">16 × 2,048</th>
+<td style="text-align:right">5,752.12</td>
+<td style="text-align:right">5,136.31</td>
+<td style="text-align:right">1.12×</td>
+</tr><tr>
+<th scope="row">8 × 4,096</th>
+<td style="text-align:right">6,185.87</td>
+<td style="text-align:right">5,432.07</td>
+<td style="text-align:right">1.14×</td>
+</tr><tr>
+<th scope="row">4 × 8,192</th>
+<td style="text-align:right">7,350.69</td>
+<td style="text-align:right">6,414.59</td>
+<td style="text-align:right">1.15×</td>
+</tr></tbody></table></div></div>
+<p>For the full <code>.decide()</code> call, that same long workload improved from about <strong>7.40 seconds to 6.49 seconds</strong> in our confirmation run: around <strong>1.14×</strong>, with roughly <strong>1.6 GiB less peak allocated VRAM</strong> so we still have plenty to do on the feed-forward blocks, full-attention layers, and projections.</p>
+<h2 id="section-the-old-school-components-need-some-love" tabindex="-1">The old-school components need some love</h2>
+<p>Now that we spent a decent amount of time on the fancypants new GDN, it's time to hit the more trivial components of the model - GEMMs, Attn, Acts.</p>
+<p class="table-caption" id="benchmark-caption-4"><strong>Share of runtime after our GDN optimizations.</strong></p>
+<div class="article-benchmark"><div aria-label="Workload for benchmark 4" class="workload-controls" role="group"><button aria-controls="benchmark-table-4" aria-pressed="true" data-workload="light" type="button">Light</button><button aria-controls="benchmark-table-4" aria-pressed="false" data-workload="heavy" type="button">Heavy</button></div><div aria-labelledby="benchmark-caption-4" class="article-table" role="region" tabindex="0"><table data-columns="6" id="benchmark-table-4">
+<thead>
+<tr>
+<th scope="col">Batch × tokens</th>
+<th scope="col" style="text-align:right">Dense GEMMs</th>
+<th scope="col" style="text-align:right">Attention (SDPA)</th>
+<th scope="col" style="text-align:right">GDN core</th>
+<th scope="col" style="text-align:right">Norm, rotary, SiLU, residual</th>
+<th scope="col" style="text-align:right">Gaps between dispatches</th>
+</tr>
+</thead>
+
+<tbody data-workload="light"><tr>
+<th scope="row">1 × 128</th>
+<td style="text-align:right">59.5%</td>
+<td style="text-align:right">1.3%</td>
+<td style="text-align:right">6.2%</td>
+<td style="text-align:right">11.4%</td>
+<td style="text-align:right">21.5%</td>
+</tr><tr>
+<th scope="row">1 × 512</th>
+<td style="text-align:right">72.4%</td>
+<td style="text-align:right">3.3%</td>
+<td style="text-align:right">6.7%</td>
+<td style="text-align:right">8.1%</td>
+<td style="text-align:right">9.4%</td>
+</tr><tr>
+<th scope="row">1 × 2,048</th>
+<td style="text-align:right">70.9%</td>
+<td style="text-align:right">9.5%</td>
+<td style="text-align:right">6.1%</td>
+<td style="text-align:right">5.7%</td>
+<td style="text-align:right">7.8%</td>
+</tr><tr>
+<th scope="row">4 × 512</th>
+<td style="text-align:right">75.2%</td>
+<td style="text-align:right">3.1%</td>
+<td style="text-align:right">6.6%</td>
+<td style="text-align:right">6.1%</td>
+<td style="text-align:right">8.9%</td>
+</tr></tbody><tbody data-workload="heavy" hidden=""><tr>
+<th scope="row">8 × 2,048</th>
+<td style="text-align:right">66.1%</td>
+<td style="text-align:right">14.0%</td>
+<td style="text-align:right">7.5%</td>
+<td style="text-align:right">10.6%</td>
+<td style="text-align:right">1.7%</td>
+</tr><tr>
+<th scope="row">16 × 2,048</th>
+<td style="text-align:right">66.8%</td>
+<td style="text-align:right">13.9%</td>
+<td style="text-align:right">7.4%</td>
+<td style="text-align:right">10.8%</td>
+<td style="text-align:right">1.2%</td>
+</tr><tr>
+<th scope="row">8 × 4,096</th>
+<td style="text-align:right">63.0%</td>
+<td style="text-align:right">18.3%</td>
+<td style="text-align:right">7.3%</td>
+<td style="text-align:right">10.2%</td>
+<td style="text-align:right">1.2%</td>
+</tr><tr>
+<th scope="row">4 × 8,192</th>
+<td style="text-align:right">53.4%</td>
+<td style="text-align:right">30.4%</td>
+<td style="text-align:right">6.7%</td>
+<td style="text-align:right">8.7%</td>
+<td style="text-align:right">0.8%</td>
+</tr></tbody></table></div></div>
+<p>From the profiling results, dense GEMMs take 53–75% of runtime and attention reaches 30% at 8K tokens, while our GDN core is only about 7%(yay?). So this calls for the GEMMs to be the next step.</p>
+<h2 id="section-divide-and-conquer-on-the-gemm-front-i-guess" tabindex="-1">Divide and conquer on the GEMM front I guess?</h2>
+<p>I pointed the agents to the GEMMs (the linear layers) and as they were exploring around for a bit, a pretty interesting result came up in the model's down projection forward pass.<br/>
+The projection that takes 9,216 feats down to 2,560 was taking <em>2.24 ms</em> for 2,048 token rows. But split those rows into four calls of 512 each, and you bring down the same work to about <em>1.27 ms</em>, about 1.8x faster with more(????) kernel launches.</p>
+<p>I mean, this goes against my intuition stemming from twitter and popular works on megakernels and stuff, but this result survived a bunch of tests we threw at it so I can't argue with the GPU. And it's just the same matmul for each token row, split across smaller calls.</p>
+<p>To investigate, the agent wrote a Triton GEMM kernel and tried different tiles and warp counts. Some variants beat the default library call, but even the best custom variant lost to calling the existing library four times.<br/>
+Something interesting is that this behavior reverses on the up-projection, where splitting the matmul into 4 smaller ones made the GEMM slower.</p>
+<figure class="article-figure" id="figure-gemm-row-splitting">
+  <div class="figure-image">
+    <img src="/blogs/lumma-inf-optim/gemm-row-splitting.png" alt="BF16 GEMM throughput on the Radeon RX 7900 XTX: splitting down-projection into 512-row chunks improves throughput at 2K rows by about 1.8×, while splitting up-projection makes it slower." width="2400" height="1967" loading="lazy" decoding="async"/>
+  </div>
+</figure>
+<p>We <em>could</em> and probably <em>should</em> look into why this odd behavior occurs, but we defer it for time's sake. However one guess is that rocBLAS has hundreds of variants of BF16 GEMMs and chooses among them with nearest-match lookup over the matrix dimensions, and hence the specific one for the down-proj with the smaller dimensions might just be better optimized than the one chosen for the larger call.</p>
+<p>Now since the method doesn't transfer for the up-proj, we wanted to find a more consistent gain. Relying on the "lucky" kernel isn't particularly a convincing argument.</p>
+<p>Playing around with different stock kernels, custom triton ones etcetc, the agents found a much more convenient way to ask the libraries for better choices: <a href="https://docs.pytorch.org/docs/2.11/cuda.tunable.html">PyTorch's TunableOp</a>.<br/>
+On ROCm, TunableOp can benchmark candidate GEMM implementations from rocBLAS and hipBLASLt for a particular shape and save the winner. We could do that search ahead of time, then load the saved choices with tuning disabled for the actual runs.</p>
+<p>With a short tuning run across about 30 shapes, <strong>TunableOp alone brought the model from 355 ms to 281 ms, about 1.27× faster</strong> for a single 2,048 token input on top of the previous inference optimizations.</p>
+<p class="table-caption" id="benchmark-caption-5"><strong>Whole-model forward and decision-readout latency (ms), with inputs already on the GPU.</strong> Both columns include FLA, causal-conv1d, and our GDN path; the right column adds TunableOp alone.</p>
+<div class="article-benchmark"><div aria-label="Workload for benchmark 5" class="workload-controls" role="group"><button aria-controls="benchmark-table-5" aria-pressed="true" data-workload="light" type="button">Light</button><button aria-controls="benchmark-table-5" aria-pressed="false" data-workload="heavy" type="button">Heavy</button></div><div aria-labelledby="benchmark-caption-5" class="article-table" role="region" tabindex="0"><table data-columns="4" id="benchmark-table-5">
+<thead>
+<tr>
+<th scope="col">Batch × tokens</th>
+<th scope="col" style="text-align:right">Before TunableOp</th>
+<th scope="col" style="text-align:right">With TunableOp</th>
+<th scope="col" style="text-align:right">Speedup</th>
+</tr>
+</thead>
+
+<tbody data-workload="light"><tr>
+<th scope="row">1 × 128</th>
+<td style="text-align:right">30.85</td>
+<td style="text-align:right">25.74</td>
+<td style="text-align:right">1.20×</td>
+</tr><tr>
+<th scope="row">1 × 512</th>
+<td style="text-align:right">82.36</td>
+<td style="text-align:right">68.57</td>
+<td style="text-align:right">1.20×</td>
+</tr><tr>
+<th scope="row">1 × 2,048</th>
+<td style="text-align:right">355.14</td>
+<td style="text-align:right">280.55</td>
+<td style="text-align:right">1.27×</td>
+</tr><tr>
+<th scope="row">4 × 512</th>
+<td style="text-align:right">334.98</td>
+<td style="text-align:right">264.00</td>
+<td style="text-align:right">1.27×</td>
+</tr></tbody><tbody data-workload="heavy" hidden=""><tr>
+<th scope="row">8 × 2,048</th>
+<td style="text-align:right">2,576.75</td>
+<td style="text-align:right">2,355.55</td>
+<td style="text-align:right">1.09×</td>
+</tr><tr>
+<th scope="row">16 × 2,048</th>
+<td style="text-align:right">5,119.79</td>
+<td style="text-align:right">4,699.18</td>
+<td style="text-align:right">1.09×</td>
+</tr><tr>
+<th scope="row">8 × 4,096</th>
+<td style="text-align:right">5,418.67</td>
+<td style="text-align:right">5,022.28</td>
+<td style="text-align:right">1.08×</td>
+</tr><tr>
+<th scope="row">4 × 8,192</th>
+<td style="text-align:right">6,422.51</td>
+<td style="text-align:right">5,966.20</td>
+<td style="text-align:right">1.08×</td>
+</tr></tbody></table></div></div>
+<h2 id="section-attention-wants-attention" tabindex="-1">Attention wants attention</h2>
+<p>Now for the eight attention layers, which were about 30% of the runtime on long batched workloads. This has had four-five years of inference optims so it was easy to get up and running faster.</p>
+<p>The Lumma model's attention layers use sixteen query heads sharing four key/value heads with dimensions of 256 per head, along with bidirectional attention.</p>
+<p>The agents built a 'hand'crafted kernel following the familiar design in <a href="https://triton-lang.org/main/getting-started/tutorials/06-fused-attention.html">Triton's fused-attention tutorial: tiled attention with online softmax</a>. Each program takes a block of queries and walks through blocks of keys and values, updating the result as it goes. The running maximum, normalization sum, and output accumulator stay in FP32 and the full attention matrix never needs to be materialized, avoiding that memory blowup.</p>
+<p>After some tile size and warp count sweeps, for <strong>four sequences of 8,192 tokens</strong>, the isolated, unmasked attention test went from <strong>224 ms with stock SDPA to 76 ms with the Triton probe</strong>. Roughly <strong>3× faster</strong>. And back in the model, with GEMM tuning disabled to measure this change on its own, replacing attention alone took that long batch shape from <strong>6.42 seconds to 5.08 seconds—about 1.26× faster</strong>.</p>
+<h2 id="section-two-tiny-little-plays" tabindex="-1">Two tiny little plays</h2>
+<p>Oh the classic RMSNorm. The model forward pass profiling showed calls for RMSNorm twice in every decoder layer, plus once at the end. Sixty-five calls per forward pass. In the trace, those calls accounted for <strong>650 GPU kernel launches</strong>. These were folded into one Triton kernel per norm, bringing that down to <strong>65 launches</strong>.</p>
+<p>Along with this, the MLPs had an obvious next step. Their gate and up-projections both consume the same input, and their results meet at <code>SiLU(gate) * up</code>. The two projections, SiLU, and multiplication were also thrown into one Triton kernel, with the down projection left as its own GEMM.<br/>
+With GEMM tuning disabled to measure this change on its own, a single 512-token request went from <strong>83 ms to 70 ms, about 1.18× faster</strong>. But this improvement overlapped with the previous TunableOp work, and combining these two ideas made the 128-token request slower. So we kept the fused MLP where it helped and left it out at that size.</p>
+<h2 id="section-decision-about-the-decision-making" tabindex="-1">Decision about the decision making</h2>
+<p>One cool but tiny idea came from how a decision model computes its output.<br/>
+After the backbone finished, the model selected <code>last_hidden_state[:, -1]</code> for the result, so we were computing a final hidden state for every token, then using one row per sequence.<br/>
+All the previous tokens still matter (duh), but in the <em>last layer</em> the agent could compute just the final token's query and output gate, while keeping keys and values for the entire sequence and that one query still attended across the full valid input. The output projection and MLP then needed to produce only one row, and the final normalization had just that row left too.</p>
+<figure class="article-figure" id="figure-single-row-decision">
+  <div class="figure-image">
+    <img src="/blogs/lumma-inf-optim/single-row-decision.png" alt="Original and final-row decision paths: preceding layers process the full sequence; in the last layer, queries, attention output, projection, MLP, and final normalization use one row while keys and values retain all token rows." width="2400" height="2124" loading="lazy" decoding="async"/>
+  </div>
+</figure>
+<p>This change really only affected the last layer, so the change was worth only about <strong>1.06×</strong> across the model on our batch of four 8,192-token sequences.</p>
+<h2 id="section-thats-it-for-now" tabindex="-1">Thats it for now</h2>
+<p>GDNs, fused kernels, confusing preference for more kernel launches, it was a fun night.</p>
+<p>Starting from stock with <strong>FLA and causal-conv1d both enabled</strong>, we went from <strong>371 ms to 233 ms, about 1.60× faster overall</strong> for a single 2,048-token request, and <strong>7.35 seconds to 4.14 seconds, about 1.77× faster overall</strong> for a batch of four 8,192-token sequences overnight with next-to-no previous experience in inference engineering and some intuition about where to pressure and point my agents at. And it was a whole lot of fun messing around.</p>
+<p class="table-caption" id="benchmark-caption-6"><strong>Whole-model forward and decision-readout latency (ms), with inputs already on the GPU.</strong> Total speedup over stock FLA + causal-conv1d, using the stock measurements from the GDN comparison above.</p>
+<div class="article-benchmark"><div aria-label="Workload for benchmark 6" class="workload-controls" role="group"><button aria-controls="benchmark-table-6" aria-pressed="true" data-workload="light" type="button">Light</button><button aria-controls="benchmark-table-6" aria-pressed="false" data-workload="heavy" type="button">Heavy</button></div><div aria-labelledby="benchmark-caption-6" class="article-table" role="region" tabindex="0">
+<table data-columns="4" id="benchmark-table-6">
+<thead>
+<tr>
+<th scope="col">Batch × tokens</th>
+<th scope="col" style="text-align:right">Stock FLA + conv</th>
+<th scope="col" style="text-align:right">All our changes</th>
+<th scope="col" style="text-align:right">Total speedup</th>
+</tr>
+</thead>
+
+<tbody data-workload="light"><tr><th scope="row">1 × 128</th><td style="text-align:right">35.39</td><td style="text-align:right">23.41</td><td style="text-align:right">1.51×</td></tr><tr><th scope="row">1 × 512</th><td style="text-align:right">90.60</td><td style="text-align:right">58.26</td><td style="text-align:right">1.56×</td></tr><tr><th scope="row">1 × 2,048</th><td style="text-align:right">371.35</td><td style="text-align:right">232.78</td><td style="text-align:right">1.60×</td></tr><tr><th scope="row">4 × 512</th><td style="text-align:right">347.72</td><td style="text-align:right">227.33</td><td style="text-align:right">1.53×</td></tr></tbody><tbody data-workload="heavy" hidden=""><tr><th scope="row">8 × 2,048</th><td style="text-align:right">2,842.11</td><td style="text-align:right">1,797.03</td><td style="text-align:right">1.58×</td></tr><tr><th scope="row">16 × 2,048</th><td style="text-align:right">5,752.12</td><td style="text-align:right">3,692.73</td><td style="text-align:right">1.56×</td></tr><tr><th scope="row">8 × 4,096</th><td style="text-align:right">6,185.87</td><td style="text-align:right">3,866.69</td><td style="text-align:right">1.60×</td></tr><tr><th scope="row">4 × 8,192</th><td style="text-align:right">7,350.69</td><td style="text-align:right">4,142.71</td><td style="text-align:right">1.77×</td></tr></tbody></table>
+</div></div>
+<p>Also a huge congrats and thanks to the FrontiersMind team for the model release!</p>
