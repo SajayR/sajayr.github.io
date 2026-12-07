@@ -25,8 +25,19 @@
   --ink: #453a35;
   --muted: #75635b;
   --rule: rgb(69 58 53 / 14%);
+  /* Layout settings, tuned on a 2080px wide window. Smaller screens are handled where each one is used,
+     further down. */
+  --type-scale: 1.07; /* multiplies every font size: body text is 15px x 1.07 = 16px */
+  --leading: 1.9; /* line height of article text */
+  --para-gap: 25px; /* space between article paragraphs */
+  --measure: 710px; /* width of the text column */
+  --figure-max: 970px; /* widest an article image or clip gets */
+  --outline-max: 316px; /* the section list beside an article: as wide as this when there is room, */
+  --outline-min: 188px; /* and never narrower than this */
+  --outline-gap: 24px; /* space between the section list and the content */
+  --outline-top: 46px; /* where the section list sticks while scrolling */
   font-family: "DM Sans", sans-serif;
-  font-size: 15px;
+  font-size: calc(15px * var(--type-scale));
   font-weight: 400;
   color: var(--ink);
   background: var(--paper);
@@ -104,22 +115,22 @@ h3 {
   font-weight: 500;
 }
 h1 {
-  font-size: 22px;
+  font-size: calc(22px * var(--type-scale));
   line-height: 1.45;
   letter-spacing: -0.35px;
   margin-bottom: 23px;
 }
 h2 {
-  font-size: 14px;
+  font-size: calc(14px * var(--type-scale));
   line-height: 1.7;
 }
 p {
-  font-size: 15px;
+  font-size: calc(15px * var(--type-scale));
   line-height: 1.9;
 }
 .measure {
   width: calc(100% - 48px);
-  max-width: 600px;
+  max-width: var(--measure);
   margin-inline: auto;
 }
 .site-header {
@@ -132,7 +143,7 @@ p {
   gap: 25px;
 }
 .site-header a {
-  font-size: 12px;
+  font-size: calc(12px * var(--type-scale));
   line-height: 1.7;
   color: var(--muted);
   padding-block: 4px;
@@ -151,7 +162,7 @@ p {
 }
 .page-heading > p {
   color: var(--muted);
-  font-size: 14px;
+  font-size: calc(14px * var(--type-scale));
 }
 .introduction p + p {
   margin-top: 13px;
@@ -183,10 +194,10 @@ p {
   text-decoration: none;
 }
 .post-link > .post-title {
-  font-size: 14px;
+  font-size: calc(14px * var(--type-scale));
 }
 .post-link > .post-meta {
-  font-size: 11px;
+  font-size: calc(11px * var(--type-scale));
   color: var(--muted);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -200,7 +211,7 @@ p {
   text-decoration-thickness: 1px;
 }
 .quiet-link {
-  font-size: 12px;
+  font-size: calc(12px * var(--type-scale));
   line-height: 1.8;
   color: var(--muted);
 }
@@ -219,7 +230,7 @@ p {
 }
 .competitions-heading > span {
   color: var(--muted);
-  font-size: 11px;
+  font-size: calc(11px * var(--type-scale));
   line-height: 1.7;
 }
 .competition-list {
@@ -239,7 +250,7 @@ p {
   margin-top: 9px;
 }
 .competition-list h3 {
-  font-size: 14px;
+  font-size: calc(14px * var(--type-scale));
   font-weight: 400;
   line-height: 1.7;
 }
@@ -252,13 +263,13 @@ p {
 .competition-rank {
   display: block;
   color: var(--ink);
-  font-size: 14px;
+  font-size: calc(14px * var(--type-scale));
   font-weight: 600;
 }
 .competition-prize {
   display: block;
   color: var(--muted);
-  font-size: 12px;
+  font-size: calc(12px * var(--type-scale));
 }
 .visually-hidden {
   position: absolute;
@@ -274,7 +285,7 @@ p {
 .competition-list p {
   grid-column: 1 / -1;
   color: var(--muted);
-  font-size: 12px;
+  font-size: calc(12px * var(--type-scale));
   line-height: 1.85;
 }
 
@@ -315,7 +326,7 @@ p {
 }
 .filters {
   margin: 0 0 23px;
-  font-size: 12px;
+  font-size: calc(12px * var(--type-scale));
   color: var(--muted);
 }
 .filters summary {
@@ -360,7 +371,7 @@ p {
   border-bottom: 1px solid var(--rule);
   border-radius: 0;
   background: transparent;
-  font-size: 12px;
+  font-size: calc(12px * var(--type-scale));
   width: 100%;
   height: 32px;
   padding: 4px 0;
@@ -389,18 +400,18 @@ p {
   display: flex;
   justify-content: space-between;
   gap: 20px;
-  font-size: 11px;
+  font-size: calc(11px * var(--type-scale));
   color: var(--muted);
   margin-bottom: 12px;
 }
 .filter-status button {
-  font-size: 11px;
+  font-size: calc(11px * var(--type-scale));
 }
 .empty-state {
   padding-block: 25px 35px;
 }
 .empty-state p {
-  font-size: 14px;
+  font-size: calc(14px * var(--type-scale));
 }
 .empty-state button {
   margin-top: 18px;
@@ -409,12 +420,12 @@ p {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 12px !important;
+  font-size: calc(12px * var(--type-scale)) !important;
   line-height: 1.8;
 }
 .article-sections {
   margin-bottom: 35px;
-  font-size: 12px;
+  font-size: calc(12px * var(--type-scale));
   line-height: 1.8;
   color: var(--muted);
 }
@@ -438,10 +449,31 @@ p {
   min-width: 0;
 }
 .article-body p {
-  margin-bottom: 23px;
+  margin-bottom: var(--para-gap);
+  line-height: var(--leading);
+}
+.article-body ul,
+.article-body ol {
+  margin: 0 0 var(--para-gap);
+  padding-left: 22px;
+}
+.article-body p + ul,
+.article-body p + ol {
+  margin-top: -9px;
+}
+.article-body li {
+  padding-left: 4px;
+  font-size: calc(15px * var(--type-scale));
+  line-height: var(--leading);
+}
+.article-body li + li {
+  margin-top: 6px;
+}
+.article-body li::marker {
+  color: var(--muted);
 }
 .article-body h2 {
-  font-size: 15px;
+  font-size: calc(15px * var(--type-scale));
   margin: 34px 0 14px;
 }
 .article-body h2:focus {
@@ -454,7 +486,7 @@ p {
 }
 .article-body blockquote p {
   font: inherit;
-  line-height: 1.9;
+  line-height: 1.7;
   margin-bottom: 0;
 }
 .article-body pre {
@@ -467,7 +499,7 @@ p {
 }
 .article-body code {
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13px * var(--type-scale));
   line-height: 1.9;
 }
 .article-actions {
@@ -476,7 +508,7 @@ p {
   justify-content: space-between;
   gap: 22px;
   margin-top: 36px;
-  font-size: 12px;
+  font-size: calc(12px * var(--type-scale));
   color: var(--muted);
 }
 .article-actions > div {
@@ -494,7 +526,7 @@ p {
   text-underline-offset: 4px;
 }
 .copy-help {
-  font-size: 12px;
+  font-size: calc(12px * var(--type-scale));
   color: var(--muted);
   margin-top: 15px;
 }
@@ -506,7 +538,7 @@ p {
   padding: 12px 18px;
   border: 1px solid var(--rule);
   background: var(--paper);
-  font-size: 13px;
+  font-size: calc(13px * var(--type-scale));
 }
 .skip-link:focus {
   top: 16px;
@@ -522,7 +554,7 @@ p {
   width: max-content;
   max-width: calc(100% - 40px);
   padding: 14px 18px;
-  font-size: 12px;
+  font-size: calc(12px * var(--type-scale));
   line-height: 1.8;
   background: var(--paper);
   border: 1px solid var(--rule);
@@ -533,11 +565,19 @@ p {
 }
 
 @media (min-width: 1200px) {
+  /* The section list sits to the left of the text, past any wide figures (--bleed, set further down). The room on
+     that side is shared out in this order: the list at its narrowest, then the figures, then a wider list. */
   .article-layout.has-sections {
+    --side: calc((100vw - var(--measure)) / 2 - 30px);
+    --outline-width: clamp(
+      var(--outline-min),
+      calc(var(--side) - var(--bleed, 0px) - var(--outline-gap)),
+      var(--outline-max)
+    );
     display: grid;
-    grid-template-columns: 188px minmax(0, 1fr);
-    gap: 48px;
-    margin-left: -236px;
+    grid-template-columns: var(--outline-width) minmax(0, 1fr);
+    gap: calc(var(--outline-gap) + var(--bleed, 0px));
+    margin-left: calc(-1 * (var(--outline-width) + var(--outline-gap) + var(--bleed, 0px)));
   }
   .article-sections {
     align-self: start;
@@ -547,7 +587,7 @@ p {
 @media (min-width: 1200px) and (min-height: 480px) {
   .article-sections {
     position: sticky;
-    top: 48px;
+    top: var(--outline-top);
   }
 }
 
@@ -560,11 +600,11 @@ p {
     gap: 24px;
   }
   h1 {
-    font-size: 21px;
+    font-size: calc(21px * var(--type-scale));
     margin-bottom: 22px;
   }
   p {
-    font-size: 14px;
+    font-size: calc(14px * var(--type-scale));
     line-height: 1.9;
   }
   .writing-section,
@@ -575,7 +615,7 @@ p {
   .writing-section h2,
   .publications-section h2,
   .competitions-heading h2 {
-    font-size: 13px;
+    font-size: calc(13px * var(--type-scale));
   }
   .writing-section h2,
   .publications-section h2,
@@ -587,10 +627,10 @@ p {
     padding-block: 11px;
   }
   .post-link > .post-title {
-    font-size: 13px;
+    font-size: calc(13px * var(--type-scale));
   }
   .post-link > .post-meta {
-    font-size: 10px;
+    font-size: calc(10px * var(--type-scale));
   }
   .post-list li + li {
     margin-top: 7px;
@@ -603,25 +643,25 @@ p {
     padding-block: 11px;
   }
   .competition-list h3 {
-    font-size: 13px;
+    font-size: calc(13px * var(--type-scale));
   }
   .competition-rank {
-    font-size: 13px;
+    font-size: calc(13px * var(--type-scale));
   }
   .competition-prize {
-    font-size: 11px;
+    font-size: calc(11px * var(--type-scale));
   }
   .competitions-heading > span {
-    font-size: 10px;
+    font-size: calc(10px * var(--type-scale));
   }
   .competition-list p {
-    font-size: 11px;
+    font-size: calc(11px * var(--type-scale));
   }
   .page-heading {
     margin-bottom: 29px;
   }
   .page-heading > p {
-    font-size: 13px;
+    font-size: calc(13px * var(--type-scale));
   }
   .prose-page p + p {
     margin-top: 21px;
@@ -637,33 +677,41 @@ p {
     margin-bottom: 18px;
   }
   .article-meta {
-    font-size: 11px !important;
+    font-size: calc(11px * var(--type-scale)) !important;
     gap: 8px;
   }
   .article-sections {
     margin-bottom: 29px;
-    font-size: 11px;
+    font-size: calc(11px * var(--type-scale));
   }
   .article-body h2 {
-    font-size: 14px;
+    font-size: calc(14px * var(--type-scale));
     margin-top: 29px;
   }
   .article-body p {
     margin-bottom: 22px;
   }
+  .article-body ul,
+  .article-body ol {
+    margin-bottom: 22px;
+    padding-left: 20px;
+  }
+  .article-body li {
+    font-size: calc(14px * var(--type-scale));
+  }
   .article-body blockquote {
     padding-left: 17px;
     margin-block: 25px;
-    font-size: 14px;
+    font-size: calc(14px * var(--type-scale));
   }
   .article-body pre {
     padding-left: 17px;
   }
   .article-body code {
-    font-size: 12px;
+    font-size: calc(12px * var(--type-scale));
   }
   .article-actions {
-    font-size: 11px;
+    font-size: calc(11px * var(--type-scale));
     gap: 14px;
     margin-top: 31px;
   }
@@ -679,10 +727,10 @@ p {
     column-gap: 12px;
   }
   .post-link > .post-title {
-    font-size: 12.5px;
+    font-size: calc(12.5px * var(--type-scale));
   }
   .post-link > .post-meta {
-    font-size: 9px;
+    font-size: calc(9px * var(--type-scale));
   }
   .filter-fields {
     grid-template-columns: minmax(0, 1fr) 115px;
@@ -705,16 +753,16 @@ p {
   padding-block: 10px;
   line-height: 1.7;
 }
-.publication-title { font-size: 14px; }
+.publication-title { font-size: calc(14px * var(--type-scale)); }
 .publication-link time {
   color: var(--muted);
-  font-size: 11px;
+  font-size: calc(11px * var(--type-scale));
   font-variant-numeric: tabular-nums;
 }
 .publication-venue {
   grid-column: 1 / -1;
   color: var(--muted);
-  font-size: 12px;
+  font-size: calc(12px * var(--type-scale));
 }
 .publication-link:hover { text-decoration: none; }
 .publication-link:hover .publication-title {
@@ -723,9 +771,9 @@ p {
 }
 @media (max-width: 640px) {
   .publication-link { column-gap: 15px; }
-  .publication-title { font-size: 13px; }
-  .publication-venue { font-size: 11px; }
-  .publication-link time { font-size: 10px; }
+  .publication-title { font-size: calc(13px * var(--type-scale)); }
+  .publication-venue { font-size: calc(11px * var(--type-scale)); }
+  .publication-link time { font-size: calc(10px * var(--type-scale)); }
 }
 
 /* Long-form notes keep the site's measure, with room for technical detail. */
@@ -734,7 +782,7 @@ p {
 }
 .technical-article > .page-heading h1 {
   max-width: 26ch;
-  font-size: 25px;
+  font-size: calc(25px * var(--type-scale));
   line-height: 1.5;
   letter-spacing: -0.4px;
   margin-bottom: 17px;
@@ -743,14 +791,14 @@ p {
   overflow-wrap: break-word;
 }
 .technical-article .article-body h2 {
-  font-size: 20px;
+  font-size: calc(20px * var(--type-scale));
   font-weight: 600;
   line-height: 1.6;
   letter-spacing: -0.18px;
   margin: 58px 0 21px;
 }
 .technical-article .article-body h3 {
-  font-size: 18px;
+  font-size: calc(18px * var(--type-scale));
   font-weight: 600;
   line-height: 1.6;
   letter-spacing: -0.15px;
@@ -789,12 +837,12 @@ p {
 }
 .technical-article .article-body pre code {
   font-family: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
-  font-size: 12px;
-  line-height: 1.9;
+  font-size: calc(12px * var(--type-scale));
+  line-height: 1.7;
 }
 .article-sections .subsection-link {
   padding-left: 13px;
-  font-size: 11px;
+  font-size: calc(11px * var(--type-scale));
 }
 .article-explainer {
   margin: 32px 0;
@@ -802,8 +850,8 @@ p {
   border-left: 1px solid var(--rule);
 }
 .article-explainer p {
-  font-size: 14px;
-  line-height: 1.95;
+  font-size: calc(14px * var(--type-scale));
+  line-height: 1.75;
 }
 .article-explainer > :last-child {
   margin-bottom: 0;
@@ -814,7 +862,8 @@ p {
 .article-figure .figure-image {
   width: 100%;
 }
-.article-figure img {
+.article-figure img,
+.article-figure video {
   display: block;
   width: 100%;
   height: auto;
@@ -832,8 +881,8 @@ p {
 }
 .technical-article .article-body .figure-caption {
   color: var(--muted);
-  font-size: 11px;
-  line-height: 1.85;
+  font-size: calc(11px * var(--type-scale));
+  line-height: 1.7;
   margin-top: 12px;
   margin-bottom: 28px;
 }
@@ -841,8 +890,8 @@ p {
   font-style: normal;
 }
 .technical-article .article-body .table-caption {
-  font-size: 12px;
-  line-height: 1.85;
+  font-size: calc(12px * var(--type-scale));
+  line-height: 1.7;
   margin: 30px 0 14px;
   color: var(--muted);
 }
@@ -862,13 +911,13 @@ p {
   width: 100%;
   min-width: 440px;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: calc(12px * var(--type-scale));
   line-height: 1.65;
   font-variant-numeric: tabular-nums;
 }
 .article-table thead th {
   padding: 10px 10px 12px;
-  font-size: 11px;
+  font-size: calc(11px * var(--type-scale));
   font-weight: 500;
   vertical-align: bottom;
   text-align: left;
@@ -903,37 +952,72 @@ p {
 }
 @media (min-width: 900px) {
   .technical-article .article-table {
-    width: calc(100% + 120px);
+    width: calc(100% + min(120px, calc((100vw - var(--measure)) / 2 - 30px)));
   }
+}
+
+/* Wide figures: images and clips that are wider than the text and centred on it. --bleed is how far they reach
+   past the text column on each side: as much as the screen allows, up to --figure-max wide. From 1200px up the
+   section list is beside the text, and the figures leave it its narrowest width. An article opts in by giving its
+   figures the class article-figure-wide. */
+.technical-article {
+  --bleed: 0px;
+}
+@media (min-width: 900px) {
+  .technical-article:has(.article-figure-wide) {
+    --bleed: clamp(0px, calc((100vw - var(--measure)) / 2 - 30px), calc((var(--figure-max) - var(--measure)) / 2));
+  }
+}
+@media (min-width: 1200px) {
+  .technical-article:has(.article-figure-wide) {
+    --bleed: clamp(
+      0px,
+      calc((100vw - var(--measure)) / 2 - 30px - var(--outline-min) - var(--outline-gap)),
+      calc((var(--figure-max) - var(--measure)) / 2)
+    );
+  }
+}
+.technical-article .article-figure-wide .figure-image {
+  width: calc(100% + 2 * var(--bleed));
+  margin-left: calc(-1 * var(--bleed));
+}
+/* Phones: lines are short there, so they sit closer together. */
+@media (max-width: 640px) {
+  :root {
+    --leading: 1.75;
+  }
+}
+.article-figure picture {
+  display: block;
 }
 @media (max-width: 640px) {
   .technical-article > .page-heading {
     margin-bottom: 31px;
   }
   .technical-article > .page-heading h1 {
-    font-size: 22px;
+    font-size: calc(22px * var(--type-scale));
     line-height: 1.5;
   }
   .technical-article .article-body h2 {
-    font-size: 19px;
+    font-size: calc(19px * var(--type-scale));
     margin-top: 44px;
     margin-bottom: 18px;
   }
   .technical-article .article-body h3 {
-    font-size: 17px;
+    font-size: calc(17px * var(--type-scale));
     margin-top: 40px;
   }
   .article-explainer {
     padding-left: 15px;
   }
   .article-explainer p {
-    font-size: 13px;
+    font-size: calc(13px * var(--type-scale));
   }
   .technical-article .article-body pre {
     padding-left: 15px;
   }
   .technical-article .article-body pre code {
-    font-size: 11px;
+    font-size: calc(11px * var(--type-scale));
   }
 }
 .outline-toggle {
@@ -945,7 +1029,7 @@ p {
     align-items: center;
     gap: 10px;
     padding-block: 4px;
-    font-size: 12px;
+    font-size: calc(12px * var(--type-scale));
     line-height: 1.8;
   }
   .article-sections[data-expanded="false"] ul {
@@ -960,7 +1044,7 @@ p {
   align-items: center;
   gap: 7px;
   margin: 0 0 12px;
-  font-size: 12px;
+  font-size: calc(12px * var(--type-scale));
   line-height: 1.8;
 }
 .workload-controls button {
