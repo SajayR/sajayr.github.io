@@ -122,6 +122,27 @@ export const publications = [
 
 export const posts = [
   {
+    slug: "avit-quadtree",
+    title: "Trading aViT's fovea for a quadtree",
+    category: "Vision",
+    date: null,
+    excerpt: "aViT teaches a ViT to watch video the way a human eye does, with one sharp spot. We spent a weekend giving it as many as the frame calls for, with no retraining and no detector.",
+    sections: [
+      { id: "section-a-quick-intro-to-avit", title: "A quick intro to aViT", level: 2 },
+      { id: "section-the-glimpse-doesn-t-have-to-be-a-fovea", title: "The glimpse doesn't have to be a fovea", level: 2 },
+      { id: "section-building-the-tree", title: "Building the tree", level: 2 },
+      { id: "section-how-good-is-it", title: "How good is it?", level: 2 },
+      { id: "section-which-signal-is-doing-the-work", title: "Which signal is doing the work?", level: 2 },
+      { id: "section-making-it-fast", title: "Making it fast", level: 2 },
+      { id: "section-picking-the-boxes-one-sort-instead-of-a-loop", title: "Picking the boxes: one sort instead of a loop", level: 3 },
+      { id: "section-the-network-everything-else", title: "The network: everything else", level: 3 },
+      { id: "section-and-the-dial-is-free", title: "And the dial is free", level: 3 },
+      { id: "section-the-canvas-already-knows-where-things-changed", title: "The canvas already knows where things changed", level: 2 },
+      { id: "section-where-it-stops", title: "Where it stops", level: 2 },
+      { id: "section-thats-it-for-now", title: "Thats it for now", level: 2 },
+    ],
+  },
+  {
     slug: "lumma-inf-optim",
     title: "Making Lumma inference up to 77% faster on a Radeon RX 7900 XTX",
     category: "Inference",
