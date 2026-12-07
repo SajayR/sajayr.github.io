@@ -123,7 +123,7 @@ export const publications = [
 export const posts = [
   {
     slug: "avit-quadtree",
-    title: "Trading aViT's fovea for a quadtree",
+    title: "We copied the wrong animal: eagle eyes for Active Vision Transformers",
     category: "Vision",
     date: null,
     excerpt: "aViT teaches a ViT to watch video the way a human eye does, with one sharp spot. We spent a weekend giving it as many as the frame calls for, with no retraining and no detector.",
