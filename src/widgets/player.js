@@ -120,15 +120,25 @@ export default async function mount(figure, host, whenDone) {
   }
 
   // The frame on screen decides everything else. Frame i is shown from i / fps to (i + 1) / fps.
-  const show = (time) => {
-    index = clamp(Math.floor(time * fps + 0.05), 0, count - 1);
+  const frameAt = (time) => clamp(Math.floor(time * fps + 0.05), 0, count - 1);
+  const show = (frame) => {
+    index = frame;
     slider.value = index;
     render();
   };
   let stopClock;
   if ("requestVideoFrameCallback" in video) {
     let handle = video.requestVideoFrameCallback(function tick(_now, info) {
-      show(info.mediaTime);
+      // mediaTime is the time of the frame now on screen. Chrome starts it again from 0 on every pass of the loop;
+      // Firefox keeps counting (the first frame of the second pass is at one clip length, not 0), so the frame
+      // number is taken round the loop.
+      let frame = Math.floor(info.mediaTime * fps + 0.05) % count;
+      // The playback position does restart in every browser, but it is not exact to the frame. Should the two ever
+      // be more than a couple of frames apart, the position is the one to believe.
+      const here = frameAt(video.currentTime);
+      const apart = Math.abs(frame - here);
+      if (Math.min(apart, count - apart) > 2) frame = here;
+      show(frame);
       handle = video.requestVideoFrameCallback(tick);
     });
     stopClock = () => video.cancelVideoFrameCallback(handle);
@@ -137,14 +147,14 @@ export default async function mount(figure, host, whenDone) {
     let handle = requestAnimationFrame(function tick() {
       if (video.readyState >= 2 && video.currentTime !== last) {
         last = video.currentTime;
-        show(last);
+        show(frameAt(last));
       }
       handle = requestAnimationFrame(tick);
     });
     stopClock = () => cancelAnimationFrame(handle);
   }
-  video.addEventListener("loadeddata", () => show(video.currentTime));
-  video.addEventListener("seeked", () => show(video.currentTime));
+  video.addEventListener("loadeddata", () => show(frameAt(video.currentTime)));
+  video.addEventListener("seeked", () => show(frameAt(video.currentTime)));
 
   const sync = () => {
     playButton.replaceChildren(icon(wantPlay ? PAUSE : PLAY));
