@@ -7,10 +7,12 @@ import React, {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { createRoot } from "react-dom/client";
 import SocialIcon from "./SocialIcon";
 import ArticleBody from "./ArticleBody";
+import { getTheme, subscribeTheme, toggleTheme } from "./theme";
 import {
   posts as postEntries,
   profile,
@@ -62,6 +64,25 @@ function Link({ href, onClick, children, ...props }) {
   );
 }
 
+function ThemeToggle() {
+  const theme = useSyncExternalStore(subscribeTheme, getTheme);
+  const label = theme === "dark" ? "Switch to light theme" : "Switch to dark theme";
+  return (
+    <button className="theme-toggle" onClick={toggleTheme} aria-label={label} title={label}>
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        {theme === "dark" ? (
+          <>
+            <circle cx="12" cy="12" r="4.2" />
+            <path d="M12 2.4v2.3M12 19.3v2.3M2.4 12h2.3M19.3 12h2.3M5.2 5.2l1.65 1.65M17.15 17.15l1.65 1.65M5.2 18.8l1.65-1.65M17.15 6.85l1.65-1.65" />
+          </>
+        ) : (
+          <path d="M20.4 14.1A8.6 8.6 0 1 1 9.9 3.6a6.9 6.9 0 0 0 10.5 10.5Z" />
+        )}
+      </svg>
+    </button>
+  );
+}
+
 function Header({ pathname }) {
   return (
     <header className="site-header measure">
@@ -84,6 +105,7 @@ function Header({ pathname }) {
           );
         })}
       </nav>
+      <ThemeToggle />
     </header>
   );
 }

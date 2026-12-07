@@ -4,6 +4,21 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#f4eae4" />
+    <script>
+      // Pick the theme before anything is painted: the visitor's saved choice, or else their system setting.
+      // src/theme.js takes over from here.
+      (function () {
+        var saved = null;
+        try {
+          saved = localStorage.getItem("sajay-theme");
+        } catch (error) {}
+        var dark =
+          saved === "dark" ||
+          (saved !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.dataset.theme = dark ? "dark" : "light";
+        if (dark) document.querySelector('meta[name="theme-color"]').content = "#1c1611";
+      })();
+    </script>
     <meta
       name="description"
       content="Sajay’s notes on ML, AI, competitions, and whatever else."
