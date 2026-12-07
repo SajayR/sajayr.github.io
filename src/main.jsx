@@ -481,6 +481,7 @@ function Socials() {
   return (
     <div className="page prose-page">
       <h1 className="visually-hidden">Socials</h1>
+      {profile.email && <p className="social-email">{profile.email}</p>}
       <nav className="social-links" aria-label="Social profiles and contact">
         {[
           ["kaggle", "Kaggle", profile.socials.kaggle],

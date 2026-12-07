@@ -355,12 +355,23 @@ p {
 .prose-page p + p {
   margin-top: 22px;
 }
+/* The address as plain text, to copy: one click selects all of it. */
+.social-email {
+  margin-top: 26px;
+  color: var(--strong);
+  user-select: all;
+  -webkit-user-select: all;
+}
 .social-links {
   display: flex;
   align-items: center;
   gap: 15px;
   margin-top: 26px;
   color: var(--strong);
+}
+.social-email + .social-links {
+  margin-top: 12px;
+  margin-left: -6px; /* an icon sits 6px inside its link: line the first one up with the text above */
 }
 .social-links a {
   display: inline-flex;
