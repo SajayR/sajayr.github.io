@@ -21,7 +21,7 @@ export default async function mount(figure, host, whenDone) {
   const fovea = meta.fovea.fix.map(([x, y]) => foveaBoxes(pattern.boxes, x, y, scene));
   const columns = [
     { title: "aViT’s fovea, at a random fixation", short: "Fovea", tokens: (i) => meta.fovea.tokens[i], boxes: (i) => fovea[i], fix: (i) => meta.fovea.fix[i] },
-    { title: "Ours: quadtree", short: "Quadtree", ours: true, tokens: (i) => meta.quadtree.tokens[i], boxes: (i) => quadtree[i] },
+    { title: "Ours: tree drawn from the frame", short: "Ours", ours: true, tokens: (i) => meta.quadtree.tokens[i], boxes: (i) => quadtree[i] },
     { title: "Full DINOv3", short: "DINOv3", tokens: () => meta.teacher.tokens },
   ];
 
