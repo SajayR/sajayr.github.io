@@ -132,7 +132,6 @@ export const posts = [
       { id: "section-frozen-weight-benchmarks", title: "Frozen-weight benchmarks", level: 2 },
       { id: "section-killing-the-priority-queue", title: "Killing the priority queue", level: 2 },
       { id: "section-free-peripheral-surprise", title: "Free peripheral surprise", level: 2 },
-      { id: "section-where-it-breaks", title: "Where it breaks", level: 2 },
     ],
   },
   {
