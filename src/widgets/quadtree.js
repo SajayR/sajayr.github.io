@@ -52,7 +52,7 @@ export default async function mount(figure, host, whenDone) {
 
   const canvases = [0, 1, 2, 3].map(() => h("canvas", {}));
   const lastTitle = h("span", {});
-  const titles = ["Start with 36 boxes of 128 px", "Edges and motion, per 16 px cell", "Weighted toward the centre", lastTitle];
+  const titles = ["Start: 36 boxes (128 px)", "Edges + motion", "Centre-weighted", lastTitle];
   const slider = h("input", { type: "range", min: 0, max: splits.length, step: 1, value: k, "aria-label": "Token budget" });
   const readout = h("output", { class: "viz-readout" });
   const breakdown = h("span", {});
@@ -108,7 +108,7 @@ export default async function mount(figure, host, whenDone) {
       ctx.drawImage(heat[i - 1], 0, 0, canvases[i].width, canvases[i].height);
     });
     picture(canvases[3], boxes);
-    lastTitle.textContent = k === 0 ? "No splits yet: 36 boxes" : `Split the top ${k}: ${boxes.length} boxes`;
+    lastTitle.textContent = k === 0 ? "No splits yet (36 boxes)" : `Top ${k} splits (${boxes.length} boxes)`;
     readout.textContent = `${boxes.length} tokens`;
     slider.value = k;
     slider.setAttribute("aria-valuetext", `${boxes.length} tokens`);

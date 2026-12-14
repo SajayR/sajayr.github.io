@@ -2,33 +2,50 @@
 // One small video carries the bare frames. Everything else is drawn here, on top of it or beside it: the boxes of each
 // frame (from a list), the feature maps (one 45 x 45 tile per frame, from a sprite sheet), and the labels, which are
 // ordinary page text. So the lines and the type are sharp at any size, and the reader can pause, step through the
-// frames, and switch from the boxes to what the boxes keep of the picture.
+// frames, switch clips (when data-clips is set), and switch from the boxes to what the boxes keep of the picture.
 import { BOX, clamp, drawBoxes, drawFixation, foveaBoxes, getJson, h, keepSharp, legend, loadImage, s, tokenMosaic, watchVisible } from "./util.js";
 
 const icon = (d) => s("svg", { viewBox: "0 0 16 16", "aria-hidden": "true" }, s("path", { d }));
 const PLAY = "M4 2.5v11l9.5-5.5z";
 const PAUSE = "M3.5 2.5h3.2v11H3.5zM9.3 2.5h3.2v11H9.3z";
 
-export default async function mount(figure, host, whenDone) {
-  const [meta, pattern] = await Promise.all([getJson(figure.dataset.meta), getJson(figure.dataset.pattern)]);
-  let sprite = null; // the feature maps; they and the video are fetched when the figure is about to scroll into view
-  const { frames: count, scene, grid, fps } = meta;
+function unpackClip(meta, pattern) {
   const quadtree = meta.quadtree.boxes.map((flat) => {
     const boxes = [];
     for (let i = 0; i < flat.length; i += 3) boxes.push([flat[i] * 16, flat[i + 1] * 16, flat[i + 2] * 16]);
     return boxes;
   });
-  const fovea = meta.fovea.fix.map(([x, y]) => foveaBoxes(pattern.boxes, x, y, scene));
-  const columns = [
-    { title: "aViT’s fovea, at a random fixation", short: "Fovea", tokens: (i) => meta.fovea.tokens[i], boxes: (i) => fovea[i], fix: (i) => meta.fovea.fix[i] },
-    { title: "Ours: tree drawn from the frame", short: "Ours", ours: true, tokens: (i) => meta.quadtree.tokens[i], boxes: (i) => quadtree[i] },
-    { title: "Full DINOv3", short: "DINOv3", tokens: () => meta.teacher.tokens },
-  ];
+  const fovea = meta.fovea.fix.map(([x, y]) => foveaBoxes(pattern.boxes, x, y, meta.scene));
+  return { meta, quadtree, fovea, sprite: null };
+}
 
+export default async function mount(figure, host, whenDone) {
+  const clips = figure.dataset.clips
+    ? JSON.parse(figure.dataset.clips)
+    : [{ label: "", video: figure.dataset.video, maps: figure.dataset.maps, meta: figure.dataset.meta }];
+
+  const pattern = await getJson(figure.dataset.pattern);
+  const cache = new Map();
+  const loadMeta = async (i) => {
+    if (!cache.has(i)) cache.set(i, unpackClip(await getJson(clips[i].meta), pattern));
+    return cache.get(i);
+  };
+
+  let clipIndex = 0;
+  let current = await loadMeta(0);
+  let { frames: count, scene, grid, fps } = current.meta;
   let index = 0;
   let view = "boxes"; // or "tokens": what the boxes keep of the picture
   let wantPlay = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   let visible = false;
+  let started = false;
+  let switchToken = 0;
+
+  const columns = [
+    { title: "aViT fovea (random)", short: "Fovea", tokens: (i) => current.meta.fovea.tokens[i], boxes: (i) => current.fovea[i], fix: (i) => current.meta.fovea.fix[i] },
+    { title: "Ours (thumbnail tree)", short: "Ours", ours: true, tokens: (i) => current.meta.quadtree.tokens[i], boxes: (i) => current.quadtree[i] },
+    { title: "Full DINOv3", short: "DINOv3", tokens: () => current.meta.teacher.tokens },
+  ];
 
   // The video itself is the third picture (the full frame, nothing drawn on it). The other two are canvases that copy
   // each frame from it and draw on top, so all three always show the same frame.
@@ -61,6 +78,15 @@ export default async function mount(figure, host, whenDone) {
     });
     return button;
   });
+
+  const clipButtons = clips.length > 1
+    ? clips.map((clip, i) => {
+        const button = h("button", { type: "button", text: clip.label, "aria-pressed": String(i === clipIndex) });
+        button.addEventListener("click", () => selectClip(i));
+        return button;
+      })
+    : null;
+
   const rowLabel = h("p", { class: "viz-rowlabel", text: "The boxes each one reads" });
 
   const root = h("div", { class: "viz viz-player" },
@@ -71,6 +97,7 @@ export default async function mount(figure, host, whenDone) {
     h("div", { class: "viz-cols" }, bottom.map((t) => t.el)),
     h("div", { class: "viz-controls" },
       playButton, slider, counter,
+      clipButtons && h("div", { class: "viz-switch", role: "group", "aria-label": "Clip" }, clipButtons),
       h("div", { class: "viz-switch", role: "group", "aria-label": "Show" }, viewButtons)),
     legend("Box side", [["fine", "16 px"], ["mid", "32 px"], ["coarse", "64 px and up"]]));
   host.append(root);
@@ -84,12 +111,12 @@ export default async function mount(figure, host, whenDone) {
   function render() {
     counter.textContent = `${index + 1} / ${count}`;
     columns.forEach((col, c) => (counts[c].textContent = `${col.tokens(index).toLocaleString("en-US")} tokens`));
-    if (sprite) {
+    if (current.sprite) {
       bottom.forEach(({ canvas }, row) => {
         const ctx = canvas.getContext("2d");
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = "high";
-        ctx.drawImage(sprite, index * grid, row * grid, grid, grid, 0, 0, canvas.width, canvas.height);
+        ctx.drawImage(current.sprite, index * grid, row * grid, grid, grid, 0, 0, canvas.width, canvas.height);
       });
     }
     if (video.readyState < 2) return;
@@ -122,10 +149,45 @@ export default async function mount(figure, host, whenDone) {
   // The frame on screen decides everything else. Frame i is shown from i / fps to (i + 1) / fps.
   const frameAt = (time) => clamp(Math.floor(time * fps + 0.05), 0, count - 1);
   const show = (frame) => {
-    index = frame;
+    index = clamp(frame, 0, count - 1);
     slider.value = index;
     render();
   };
+
+  function loadActiveMedia(token) {
+    const clip = clips[clipIndex];
+    const target = current;
+    video.src = clip.video;
+    sync(); // play() before there was a source did nothing
+    if (!target.sprite) {
+      loadImage(clip.maps).then((image) => {
+        target.sprite = image;
+        if (token === switchToken) render();
+      });
+    }
+  }
+
+  async function selectClip(nextIndex) {
+    if (nextIndex === clipIndex) return;
+    clipIndex = nextIndex;
+    const token = ++switchToken;
+    for (let i = 0; i < clipButtons.length; i++) {
+      clipButtons[i].setAttribute("aria-pressed", String(i === clipIndex));
+    }
+    const next = await loadMeta(clipIndex);
+    if (token !== switchToken) return;
+    current = next;
+    ({ frames: count, scene, grid, fps } = current.meta);
+    if (work.width !== scene) {
+      work.width = work.height = kept.width = kept.height = scene;
+    }
+    slider.max = count - 1;
+    index = 0;
+    slider.value = 0;
+    render();
+    if (started) loadActiveMedia(token);
+  }
+
   let stopClock;
   if ("requestVideoFrameCallback" in video) {
     let handle = video.requestVideoFrameCallback(function tick(_now, info) {
@@ -159,7 +221,7 @@ export default async function mount(figure, host, whenDone) {
   const sync = () => {
     playButton.replaceChildren(icon(wantPlay ? PAUSE : PLAY));
     playButton.setAttribute("aria-label", wantPlay ? "Pause" : "Play");
-    if (wantPlay && visible) video.play().catch(() => {});
+    if (wantPlay && visible && video.getAttribute("src")) video.play().catch(() => {});
     else video.pause();
   };
   const toggle = () => {
@@ -184,16 +246,13 @@ export default async function mount(figure, host, whenDone) {
   const near = new IntersectionObserver((entries) => {
     if (!entries.some((entry) => entry.isIntersecting)) return;
     near.disconnect();
-    video.src = figure.dataset.video;
-    sync(); // play() before there was a source did nothing
-    loadImage(figure.dataset.maps).then((image) => {
-      sprite = image;
-      render();
-    });
+    started = true;
+    loadActiveMedia(switchToken);
   }, { rootMargin: "900px 0px" });
   near.observe(root);
   whenDone(() => near.disconnect());
   whenDone(() => {
+    switchToken++;
     stopClock();
     video.pause();
     video.removeAttribute("src");

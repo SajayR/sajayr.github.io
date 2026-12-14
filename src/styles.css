@@ -1207,6 +1207,55 @@ p {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 20px clamp(8px, 2.5%, 24px);
 }
+.viz-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.viz-panel .viz-tile {
+  margin-top: auto;
+}
+@media (min-width: 760px) {
+  .viz-grid4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: clamp(10px, 1.8%, 18px);
+  }
+  [data-widget="quadtree-builder"] > .figure-image:empty {
+    aspect-ratio: 5 / 2;
+  }
+}
+.viz-toggle {
+  margin: -10px 0 var(--para-gap);
+}
+.viz-toggle > summary {
+  width: fit-content;
+  padding-block: 4px;
+  font-size: calc(12px * var(--type-scale));
+  line-height: 1.7;
+  color: var(--muted);
+  cursor: pointer;
+  list-style: none;
+}
+.viz-toggle > summary::-webkit-details-marker {
+  display: none;
+}
+.viz-toggle > summary::after {
+  content: "+";
+  display: inline-block;
+  margin-left: 8px;
+}
+.viz-toggle[open] > summary::after {
+  content: "−";
+}
+.viz-toggle > summary:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1px;
+}
+.viz-toggle > .article-figure {
+  margin-top: 16px;
+}
 .viz-tile {
   aspect-ratio: 1;
   background: rgb(var(--ink-rgb) / 7%);
