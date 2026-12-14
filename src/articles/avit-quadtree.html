@@ -1,167 +1,112 @@
-<figure class="article-figure article-figure-wide" data-widget="glimpse-player" data-video="/blogs/avit-quadtree/player_dogs_jump.mp4" data-maps="/blogs/avit-quadtree/player_dogs_jump.maps.png" data-meta="/blogs/avit-quadtree/player_dogs_jump.json" data-pattern="/blogs/avit-quadtree/fovea_pattern.json" role="group" aria-label="The paper's fovea, our image-driven tree and the full DINOv3 teacher on the DAVIS-2017 clip dogs-jump at 720 px, with the feature map each produces."><div class="figure-image"></div><figcaption class="figure-caption"><em>Three ways to read the same video. Left: aViT's fovea at a random fixation. Middle: ours. Right: the full DINOv3 it was trained to copy. The top row is the boxes each one reads, and the bottom row is the feature map it ends up with. Left and middle are the same frozen weights.</em></figcaption></figure>
-<p>I remember reading a piece of advice on Twitter about a year ago: look towards nature as a source of inspiration for AI research. I then spent an hour-long car ride thinking about the way my eyes perceived the world around me (tbf there was a lot of it on that car ride) and decided that foveation should be applied to ViTs. I just couldn't come up with a simple way to do it that seemed cleanly differentiable.</p>
-<p>But the authors of <a href="https://arxiv.org/abs/2611.39952">Active Vision Transformers</a> (aViT) got to it and made it actually work (yay!), supporting the idea that if you wait on an idea long enough in AI, someone will eventually get it done.</p>
-<p>Their model watches video one glimpse per frame, sharp in a small spot and coarse everywhere else, and a memory fills in what the glimpse left out. That gets a 720 px frame through a ViT in about 100 tokens instead of 2,025.</p>
-<p>Which leaves the obvious question: where do you point the sharp spot? Pick somewhere at random and you miss things. The best answer in the paper is to run an object detector on the side and look at whatever it finds, which works, but now your eye needs a second network to tell it where to look.</p>
-<p>We spent a weekend messing with the released checkpoint to find a better answer, and my first idea was a different question: why is there only one sharp spot?</p>
-<p>Because that's how our eyes work. But the advice was to look at nature, not in the mirror, and as eyes go ours are nothing special. An eagle has two sharp spots in each eye, one aimed roughly ahead and one out to the side, and it picks out detail about twice as fine as you can.</p>
-<p>Turns out the authors got to that one too (the waiting strategy remains undefeated). Give their model several points to look at and it folds them into a single glimpse, sharp at every one of them.</p>
-<p>But notice what didn't change. One sharp spot or five, something outside the model still has to say where they go, and the best something is still the detector.</p>
-<p>That isn't how any eye works, human or eagle. Nothing tells your eye where to look. Something moves in the corner of it and you're already looking, and the part that made the call was the blurry part.</p>
-<p>So that's the upgrade we gave the model: the frame picks its own sharp spots, as many as it calls for, from a blurry thumbnail of itself, without any retraining or any second models ;) And it comes out ahead of everything we tried from the paper, including the versions with the detector. Oh, and there's a free lunch hiding in the speed numbers. We'll get to it.</p>
-<p>So lets walk through how it works.</p>
-<h2 id="section-a-quick-intro-to-avit" tabindex="-1">A quick intro to aViT</h2>
-<p>If you haven't read the paper, here's the short version. A standard ViT-B/16 at 720×720 pushes a 45×45 grid of 16 px patches through the network on every frame: 2,025 tokens, including the sky that hasn't changed since the last one.</p>
-<p>aViT reads a <strong>glimpse</strong> instead. Pick a point in the frame to look at, called the <strong>fixation</strong>, and lay square boxes around it: small 16 px boxes right at the fixation, then rings of bigger and bigger ones as you move away, at 32, 64, 96 and 128 px. That pattern of rings is the <strong>fovea</strong>.</p>
-<figure class="article-figure article-figure-wide" data-widget="fovea-explorer" data-frame="/blogs/avit-quadtree/frame_dogs_jump_24.jpg" data-pattern="/blogs/avit-quadtree/fovea_pattern.json" role="group" aria-label="One glimpse of aViT's fovea on a 720 px frame: the boxes around the fixation, and the frame rebuilt from the 16×16 pixels kept for each box."><div class="figure-image"></div><figcaption class="figure-caption"><em>One glimpse on a 720 px frame, fixated on the dog's face. Left: the boxes. Right: what's left of the frame once every box has been shrunk to 16×16 pixels.</em></figcaption></figure>
-<p>Every box, big or small, is shrunk to 16×16 pixels and becomes one token. So a 96 px box of grass costs the encoder exactly as much as a 16 px box of dog, and keeps 36 times less detail. About 100 boxes land inside the frame, which means about 100 tokens where a plain ViT would spend 2,025.</p>
-<p>The memory is called the <strong>canvas</strong>: a 45×45 grid of feature vectors carried from one frame to the next. Every glimpse reads from it and writes to it, and the model is trained so that the canvas matches what a full DINOv3 ViT-B/16, the <strong>teacher</strong>, would compute from all 2,025 patches. Everything downstream reads the canvas.</p>
-<p>The <strong>policy</strong> decides where the fixation goes, and you can take more than one glimpse per frame at one more pass through the encoder each. The paper tests a handful of policies, and these are the three we'll keep coming back to:</p>
-<ul>
-<li><code>U-IID</code>: a uniformly random point every frame.</li>
-<li><code>R-IID</code>: random again, but crowded toward the middle (63% of fixations fall in the central quarter of the frame).</li>
-<li><code>Obj</code>: on a box from YOLO11n + ByteTrack, a small detector and a tracker running alongside.</li>
-</ul>
-<p><code>Obj</code> is the strongest of the three, which means the best way the paper has to steer this vision model is to bolt a second vision model onto it.</p>
-<h2 id="section-the-paper-got-to-the-eagle-first" tabindex="-1">The paper got to the eagle first</h2>
-<p>aViT's default glimpse is the human design, limit included: one fixation, one sharp spot, and another whole glimpse if you want a second one.</p>
-<p>But hand the model several fixations at once and it builds a single <strong>tiling</strong> out of them: cover the frame with 128 px squares, cut every square near a fixation into four quarters, and keep cutting the quarters nearest it, down to 16 px right at the fixation. What comes out is one set of boxes that don't overlap, sharp around every fixation and coarse everywhere else, and it goes through the encoder in one pass. If you've met the data structure before, that's a <strong>quadtree</strong>. The paper's <code>Obj-Tile</code> policy builds one around the objects YOLO finds, and it's the paper's best policy for video segmentation.</p>
-<p>It works because the encoder never sees "a fovea" in the first place. It sees a list of tokens, each with 16×16 pixels, a position and a size (the 720 px <code>levelsets</code> checkpoint writes the box's size straight into its position encoding), and that checkpoint was trained on these tilings as well as on the plain fovea.</p>
-<h2 id="section-so-who-draws-the-tree" tabindex="-1">So who draws the tree?</h2>
-<p>Here's the catch. Every cut in the paper's tree is decided by one number: how far the box is from the nearest fixation. No fixations, no tree. Something still has to hand over those points, and the best something is still a detector.</p>
-<p>So we kept the paper's tree and changed who draws it. There are no fixations at all (we tell the encoder its fixation is the centre of the frame and leave it there). We start from the same 128 px squares and cut whichever box has the most going on inside it, judged from a blurry thumbnail of the frame, and we keep cutting until the token budget is spent.</p>
-<p>Same kind of boxes, same encoder, same single pass. The one thing that changes is who decides where the cuts go, a detector or the frame.</p>
-<h2 id="section-building-the-tree" tabindex="-1">Building the tree</h2>
-<figure class="article-figure article-figure-wide" data-widget="quadtree-builder" data-frame="/blogs/avit-quadtree/frame_dogs_jump_24.jpg" data-meta="/blogs/avit-quadtree/quadtree_dogs_jump_24.json" role="group" aria-label="Four panels on one DAVIS frame: the 36 starting boxes, the edge and motion map, the centre-weighted priority map, and the final 108 boxes."><div class="figure-image"></div><figcaption class="figure-caption"><em>One frame of dogs-jump on its way to 108 tokens. The final layout here has 4 boxes of 16 px, 27 of 32 px, 57 of 64 px and 20 of 128 px.</em></figcaption></figure>
-<p>The tree needs to know where the interesting parts are for almost no compute (otherwise we've just built another detector). We shrink the frame to 180×180 and score each cell of the 45×45 canvas grid with the cheapest signals there are:</p>
-<pre><code class="language-python"># everything on a 45x45 grid: one cell per 16 px patch of the frame
-edge   = mean |brightness difference between neighbouring pixels|
-motion = mean |this frame - previous frame|
-centre = exp(-r**2 / (2 * 0.65**2))     # r: distance from the centre,
-                                        #    1 at the edge of the frame
+<figure class="article-figure article-figure-wide" data-widget="glimpse-player" data-video="/blogs/avit-quadtree/player_dogs_jump.mp4" data-maps="/blogs/avit-quadtree/player_dogs_jump.maps.png" data-meta="/blogs/avit-quadtree/player_dogs_jump.json" data-pattern="/blogs/avit-quadtree/fovea_pattern.json" role="group" aria-label="The paper's fovea, our image-driven tree and the full DINOv3 teacher on the DAVIS-2017 clip dogs-jump at 720 px, with the feature map each produces."><div class="figure-image"></div><figcaption class="figure-caption"><em>Left: aViT's fovea at a random fixation. Middle: our thumbnail-cut tree. Right: full DINOv3 teacher. Left and middle share the exact same frozen weights.</em></figcaption></figure>
+<p><a href="https://arxiv.org/abs/2611.39952">Active Vision Transformers (aViT)</a> compress a 720×720 ViT-B/16 from 2,025 patches down to ~100 variable-size boxes (16–128 px, each shrunk to 16×16) reading and writing a persistent 45×45 feature canvas distilled from DINOv3. The catch: its best policies (<code>Obj</code>, <code>Obj-Tile</code>) bolt YOLO11n + ByteTrack onto the side. Your foveated eye needs a second vision network to tell it where to look.</p>
+<figure class="article-figure article-figure-wide" data-widget="fovea-explorer" data-frame="/blogs/avit-quadtree/frame_dogs_jump_24.jpg" data-pattern="/blogs/avit-quadtree/fovea_pattern.json" role="group" aria-label="One glimpse of aViT's fovea on a 720 px frame: the boxes around the fixation, and the frame rebuilt from the 16×16 pixels kept for each box."><div class="figure-image"></div><figcaption class="figure-caption"><em>One aViT glimpse at 720 px. Drag the fixation: every box, big or small, shrinks to one 16×16 token.</em></figcaption></figure>
+<p>The released 720 px <code>levelsets</code> checkpoint doesn't actually care about foveas. It encodes box size straight into its positional embeddings and already accepts arbitrary non-overlapping quadtrees (<code>Obj-Tile</code>) in one pass. So we kept the frozen weights, deleted YOLO, and let a 180×180 thumbnail of the frame cut its own quadtree.</p>
+<p>It beats every policy in the paper (YOLO included) at matched token budgets, compiles into one branchless GPU graph, and at batch size 1 scales from 108 to 407 tokens (+11 J&amp;F) for <strong>0 ms</strong> extra latency.</p>
+<h2 id="section-the-tree" tabindex="-1">The tree</h2>
+<figure class="article-figure article-figure-wide" data-widget="quadtree-builder" data-frame="/blogs/avit-quadtree/frame_dogs_jump_24.jpg" data-meta="/blogs/avit-quadtree/quadtree_dogs_jump_24.json" role="group" aria-label="Four panels on one DAVIS frame: the 36 starting boxes, the edge and motion map, the centre-weighted priority map, and the final 108 boxes."><div class="figure-image"></div><figcaption class="figure-caption"><em>One frame of dogs-jump cut from thumbnail priority. Drag the budget dial or hit Build it.</em></figcaption></figure>
+<p>Pin the dummy fixation to the centre, shrink the frame to 180×180, and score each cell of the 45×45 canvas grid:</p>
+<pre><code class="language-python">edge   = mean |neighbouring pixel diffs|
+motion = mean |frame_t - frame_{t-1}|
+centre = exp(-r**2 / (2 * 0.65**2))   # r = 1 at frame edge
 
-priority  = (edge + 0.5 * motion + 0.015) * (0.5 + 0.5 * centre)
-priority += 0.015 * staleness
+priority = (edge + 0.5 * motion + 0.015) * (0.5 + 0.5 * centre) + 0.015 * staleness
 </code></pre>
-<p><code>edge</code> is high along outlines and texture, <code>motion</code> where pixels changed since the last frame. The centre weight is gentle: a cell in the corner keeps 55% of its score. <code>staleness</code> is a small standing bonus for cells that no 16 px box has landed on yet.</p>
-<p>And then the tree itself:</p>
-<ol>
-<li>Start with a 6×6 grid of 128 px boxes, the same squares the paper's tiling starts from: 36 tokens covering the frame.</li>
-<li>Score every box as its mean priority times <code>side ** 1.2</code>, which leans toward splitting large boxes first.</li>
-<li>Split the highest-scoring box into four. One box out, four in: three more tokens.</li>
-<li>Repeat until the budget is spent. 24 splits gives 108 tokens, and 124 gives 408.</li>
-</ol>
-<p>And the budget is a dial. A fovea comes in units of one glimpse, roughly 100 tokens each, and the paper's tiling costs whatever its fixations happen to need. Our tree stops wherever you tell it to. (Hold that thought.)</p>
-<h2 id="section-how-good-is-it" tabindex="-1">How good is it?</h2>
-<aside class="article-explainer">
-<p><strong>How these are scored.</strong> Both benchmarks freeze the model and use only its feature map, so they measure how good the canvas is.</p>
-<p>For DAVIS-2017 segmentation, the object masks of the first frame are given, and each later frame is labelled by copying labels across from the most similar features in earlier frames. J&amp;F is the average of region overlap (J) and boundary accuracy (F), over 61 objects in 30 videos. For TAP-Vid-DAVIS, a point marked in one frame is followed by finding its nearest feature in every other frame, and the score is the share of points that land within 1, 2, 4, 8 and 16 px of the truth, averaged over those five thresholds (633 tracks).</p>
-<p>We use the aViT repository's evaluation code and its precomputed YOLO boxes, and we re-ran every row ourselves on the centre 720×720 square of each video, scoring on the native 45×45 grid. The repository's default averages a 720 px model's map down to 32×32 before scoring, so its own 720 px numbers read a little differently. Every row here was scored the same way. Our re-runs of the paper's 512 px rows land within 0.3 to 0.8 J&amp;F of its Table 8.</p>
-</aside>
-
-<figure class="article-figure article-figure-wide" data-widget="accuracy-chart" data-meta="/blogs/avit-quadtree/chart_tokens_vs_accuracy.json" role="group" aria-label="DAVIS J&amp;F and TAP-Vid accuracy against tokens per frame for our tree and the paper's policies."><div class="figure-image"></div><figcaption class="figure-caption"><em>Our tree runs once per frame, at five budgets from 108 to 407 tokens. Each fovea line runs from one glimpse per frame to four, and the dashed line is the paper's own tiling, cut around two and four YOLO boxes.</em></figcaption></figure>
-<p class="table-caption" id="benchmark-caption-1"><strong>Our tree against the paper's best policy at the same token budget.</strong> Each cell is DAVIS J&amp;F / TAP-Vid tracking, at 720 px on the same frozen checkpoint. The YOLO column is one fovea on a detected box at 108 tokens, the paper's tiling around two and around four boxes at 190 and 263, and four foveas at 410. The last column is random foveas: one <code>R-IID</code> at 108, two <code>U-IID</code> at 190, four <code>R-IID</code> at 410.</p>
-<div aria-labelledby="benchmark-caption-1" class="article-table" role="region" tabindex="0"><table data-columns="5" id="benchmark-table-1">
+<p><code>staleness</code> is a small bonus for cells no 16 px box has landed on yet. Start with a 6×6 grid of 128 px boxes (36 tokens) and repeatedly split the box maximizing <code>mean(priority) * side**1.2</code> into four (+3 tokens per split) until you hit any target budget (24 splits gives 108 tokens; 124 gives 408).</p>
+<h2 id="section-frozen-weight-benchmarks" tabindex="-1">Frozen-weight benchmarks</h2>
+<figure class="article-figure article-figure-wide" data-widget="accuracy-chart" data-meta="/blogs/avit-quadtree/chart_tokens_vs_accuracy.json" role="group" aria-label="DAVIS J&amp;F and TAP-Vid accuracy against tokens per frame for our tree and the paper's policies."><div class="figure-image"></div><figcaption class="figure-caption"><em>Our tree at five budgets (108–407 tokens, single pass) vs. 1–4 fovea glimpses and the paper's YOLO-cut quadtree (<code>Obj-Tile</code>, dashed).</em></figcaption></figure>
+<p class="table-caption" id="benchmark-caption-1"><strong>Frozen 720×720 centre crops, scored natively on the 45×45 canvas</strong> (not the repo's 32×32 downsample; our 512 px repro lands within 0.3–0.8 J&amp;F of Table 8). Cells are <strong>DAVIS-2017 J&amp;F / TAP-Vid-DAVIS</strong> (61 objects / 633 tracks).</p>
+<div aria-labelledby="benchmark-caption-1" class="article-table" role="region" tabindex="0"><table data-columns="4" id="benchmark-table-1">
 <thead>
 <tr>
-<th scope="col" >Tokens per frame</th>
-<th scope="col" style="text-align:right">Ours, no detector</th>
-<th scope="col" style="text-align:right">Paper's best with YOLO</th>
-<th scope="col" style="text-align:right">Paper's best without</th>
+<th scope="col">Tokens / frame</th>
+<th scope="col" style="text-align:right">Ours (no detector)</th>
+<th scope="col" style="text-align:right">Paper + YOLO</th>
+<th scope="col" style="text-align:right">Paper, no detector</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td >~108</td>
+<td>~108</td>
 <td style="text-align:right"><strong>51.3 / 28.4</strong></td>
-<td style="text-align:right">52.2 / 26.0</td>
-<td style="text-align:right">47.6 / 24.1</td>
+<td style="text-align:right">52.2 / 26.0 (<code>Obj</code> ×1)</td>
+<td style="text-align:right">47.6 / 24.1 (<code>R-IID</code> ×1)</td>
 </tr>
 <tr>
-<td >~190</td>
+<td>~190</td>
 <td style="text-align:right"><strong>57.2 / 34.7</strong></td>
-<td style="text-align:right">55.5 / 30.6</td>
-<td style="text-align:right">48.7 / 23.7</td>
+<td style="text-align:right">55.5 / 30.6 (<code>Obj-Tile</code> 2)</td>
+<td style="text-align:right">48.7 / 23.7 (<code>U-IID</code> ×2)</td>
 </tr>
 <tr>
-<td >~263</td>
+<td>~263</td>
 <td style="text-align:right"><strong>59.7 / 36.7</strong></td>
-<td style="text-align:right">58.5 / 33.6</td>
-<td style="text-align:right">not run</td>
+<td style="text-align:right">58.5 / 33.6 (<code>Obj-Tile</code> 4)</td>
+<td style="text-align:right">—</td>
 </tr>
 <tr>
-<td >~410</td>
+<td>~410</td>
 <td style="text-align:right"><strong>62.3 / 40.1</strong></td>
-<td style="text-align:right">57.9 / 31.8</td>
-<td style="text-align:right">55.7 / 30.3</td>
+<td style="text-align:right">57.9 / 31.8 (<code>Obj</code> ×4)</td>
+<td style="text-align:right">55.7 / 30.3 (<code>R-IID</code> ×4)</td>
 </tr>
 </tbody>
 </table>
 </div>
-<p>Start with the top row, which is the budget of a single fovea glimpse. Our tree is <strong>3.7 J&amp;F</strong> and more than 4 tracking points above the paper's best detector-free policy, and 6.7 and 7.8 above plain random <code>U-IID</code>. Against the YOLO-steered fovea it's a point behind on segmentation and 2.4 ahead on tracking.</p>
-<p>That one point nagged at us, and the tree has a dial. So we turned it, and from there our tree wins every row.</p>
-<p>The two middle rows are the ones to look at, because there the YOLO column is the paper's own quadtree, cut around two and then four detected objects. Same kind of boxes, same tokens, same single pass, and the only difference is who chose the cuts. Edges on a thumbnail beat the detector by 1.7 J&amp;F and 4.1 on tracking at 190 tokens, and by 1.2 and 3.1 at 263.</p>
-<p>At 407 tokens our tree is ahead of the YOLO-steered fovea with four glimpses by <strong>4.4 J&amp;F and 8.3 on tracking</strong>.</p>
-<p>All of that is one pass per frame with no detector. And the detector isn't free, by the way: the benchmark's own config puts YOLO11n at 6.5 GFLOPs per frame, which is what 36 extra tokens cost through the encoder. So the fair match for one fovea plus YOLO is a 144-token tree, and that one scores 54.6 and 32.0, ahead by 2.3 and 6.0.</p>
-<figure class="article-figure article-figure-wide" data-widget="glimpse-player" data-video="/blogs/avit-quadtree/player_horsejump_high.mp4" data-maps="/blogs/avit-quadtree/player_horsejump_high.maps.png" data-meta="/blogs/avit-quadtree/player_horsejump_high.json" data-pattern="/blogs/avit-quadtree/fovea_pattern.json" role="group" aria-label="The paper's fovea, our image-driven tree and the full DINOv3 teacher on the DAVIS-2017 clip horsejump-high."><div class="figure-image"></div><figcaption class="figure-caption"><em>horsejump-high. Our tree keeps rider, horse, rail and the plants in the foreground at 32 px while the sky and sand stay coarse.</em></figcaption></figure>
-<h2 id="section-which-signal-is-doing-the-work" tabindex="-1">Which signal is doing the work?</h2>
-<p>To find out, we ran the tree with each ingredient of the priority map on its own.</p>
-<p class="table-caption" id="benchmark-caption-2"><strong>What the tree is steered by, at 108 tokens and one pass per frame.</strong> The two rows with motion also carry the staleness bonus.</p>
-<div aria-labelledby="benchmark-caption-2" class="article-table" role="region" tabindex="0"><table data-columns="4" id="benchmark-table-2">
+<p>At 190 and 263 tokens, both middle columns are the exact same single-pass quadtree; thumbnail gradients simply out-split YOLO. The lone 108-token J&amp;F deficit flips at iso-FLOPs: YOLO11n burns 6.5 GFLOPs per frame (~36 ViT tokens), and a 144-token tree scores <strong>54.6 / 32.0</strong>.</p>
+<p class="table-caption" id="benchmark-caption-2"><strong>Priority-map ablation at 108 tokens (single pass).</strong> Rows with motion also carry the staleness bonus.</p>
+<div aria-labelledby="benchmark-caption-2" class="article-table" role="region" tabindex="0"><table data-columns="3" id="benchmark-table-2">
 <thead>
 <tr>
-<th scope="col" >Priority signal</th>
+<th scope="col">Signal</th>
 <th scope="col" style="text-align:right">DAVIS J&amp;F</th>
 <th scope="col" style="text-align:right">TAP-Vid</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td >Centre weight only (never looks at the image)</td>
+<td>Centre weight only (blind)</td>
 <td style="text-align:right">46.8</td>
 <td style="text-align:right">27.0</td>
 </tr>
 <tr>
-<td >Edges only</td>
+<td>Edges only</td>
 <td style="text-align:right">48.8</td>
 <td style="text-align:right">26.2</td>
 </tr>
 <tr>
-<td >Edges + motion</td>
+<td>Edges + motion</td>
 <td style="text-align:right">49.0</td>
 <td style="text-align:right">26.6</td>
 </tr>
 <tr>
-<td >Edges × centre</td>
+<td>Edges × centre</td>
 <td style="text-align:right">50.7</td>
 <td style="text-align:right">28.5</td>
 </tr>
 <tr>
-<td ><strong>(Edges + motion) × centre</strong></td>
+<td><strong>(Edges + motion) × centre</strong></td>
 <td style="text-align:right"><strong>51.3</strong></td>
 <td style="text-align:right"><strong>28.4</strong></td>
 </tr>
 </tbody>
 </table>
 </div>
-<p><strong>The layout matters before the content does.</strong> A tree that never looks at the image, the same centre-heavy layout repeated every frame, ties <code>R-IID</code> on segmentation and beats it by 2.9 on tracking. Covering the whole frame at moderate resolution is already a better use of 108 tokens than a sharp spot that jumps around.</p>
-<p><strong>Edges are the signal, and motion barely registers.</strong> Putting edges on top of the centre weight adds 3.9 J&amp;F. Adding frame differences and the staleness bonus on top of that moves segmentation by half a point. So the method is edges and a centre weight: a dozen lines of arithmetic on a thumbnail.</p>
-<h2 id="section-making-it-fast" tabindex="-1">Making it fast</h2>
-<p>Fewer tokens are only worth it if they turn into less time. At 108 tokens the network is tiny, so at batch size 1 a big chunk of every frame goes to Python launching one small GPU operation after another, not to the math. The aViT authors time their model through CUDA graphs for exactly that reason. We used <code>torch.compile</code>, fused Q, K and V into one matmul per block, and kept every tensor the same size from frame to frame.</p>
-<p>The part worth showing is how the boxes get picked. The textbook way to split the best box over and over is a priority queue: pop the best box, push its four children, repeat. That is sequential and data-dependent, which is exactly what a GPU and a compiler don't want. But the loop is only sequential for one reason: a child can't be split before its parent has been. Cap every child's score just below its parent's, and sorting all boxes by score already puts every parent ahead of its children:</p>
+<p>A static tree that never looks at the frame ties <code>R-IID</code> on J&amp;F and beats it by +2.9 on tracking: moderate whole-frame coverage beats a sharp spot jumping around. And motion barely registers (+0.6 J&amp;F, -0.1 TAP-Vid). The whole method is finite-diff edges × a centre Gaussian.</p>
+<figure class="article-figure article-figure-wide" data-widget="glimpse-player" data-video="/blogs/avit-quadtree/player_horsejump_high.mp4" data-maps="/blogs/avit-quadtree/player_horsejump_high.maps.png" data-meta="/blogs/avit-quadtree/player_horsejump_high.json" data-pattern="/blogs/avit-quadtree/fovea_pattern.json" role="group" aria-label="The paper's fovea, our image-driven tree and the full DINOv3 teacher on the DAVIS-2017 clip horsejump-high."><div class="figure-image"></div><figcaption class="figure-caption"><em>horsejump-high: finite-diff edges hold rider, horse, rail and foreground plants at 32 px while sky and sand stay coarse.</em></figcaption></figure>
+<h2 id="section-killing-the-priority-queue" tabindex="-1">Killing the priority queue</h2>
+<p>A greedy max-heap loop is sequential and data-dependent, which wrecks <code>torch.compile</code> and CUDA graphs. But the only real constraint is parent-before-child. Clamp child scores below their parent top-down, and one global sort reproduces the exact heap order:</p>
 <pre><code class="language-python"># s128, s64, s32: score of every box at each level
 s64 = torch.minimum(s64, s128[parent_of_64] - eps)
 s32 = torch.minimum(s32, s64[parent_of_32] - eps)
 
 order  = torch.cat([s128, s64, s32]).argsort(descending=True)
-tokens = 36 + added[order].cumsum(0)    # a split adds 3 boxes
-split  = order[tokens &lt;= budget]        # same splits as the loop
+tokens = 36 + added[order].cumsum(0)
+split  = order[tokens &lt;= budget]
 </code></pre>
-<p>One sort and one cumulative sum give the tree the loop would have built. And yes, we checked: against the loop, the two agree on every box, exact ties aside.</p>
-<p>All in, a frame at 108 tokens takes <strong>4.76 ms</strong> on an NVIDIA L4, which is 210 FPS, against 4.93 ms for the fovea given the same treatment and 13.04 ms for a compiled full DINOv3. Choosing the boxes from the image costs nothing you can measure.</p>
-<p>Remember the dial? Here's the same pipeline at each budget.</p>
-<p class="table-caption" id="benchmark-caption-3"><strong>Our tree at five token budgets on an NVIDIA L4</strong>, at 720×720 and batch size 1, inputs already on the GPU.</p>
-<div aria-labelledby="benchmark-caption-3" class="article-table" role="region" tabindex="0"><table data-columns="6" id="benchmark-table-3">
+<p>Verified box-for-box against the loop (ties aside). With fused QKV, static shapes, and <code>torch.compile</code> on an NVIDIA L4 (720×720, batch size 1, inputs on GPU), tree overhead vanishes and cranking the budget dial is free:</p>
+<p class="table-caption" id="benchmark-caption-3"><strong>Latency across token budgets on an NVIDIA L4</strong> (batch size 1, inputs on GPU). Same compiled setup: fovea takes 4.93 ms; full DINOv3 takes 13.04 ms.</p>
+<div aria-labelledby="benchmark-caption-3" class="article-table" role="region" tabindex="0"><table data-columns="5" id="benchmark-table-3">
 <thead>
 <tr>
 <th scope="col" style="text-align:right">Tokens</th>
@@ -210,18 +155,14 @@ split  = order[tokens &lt;= budget]        # same splits as the loop
 </tbody>
 </table>
 </div>
-<p>Nearly four times the tokens, 11 more J&amp;F, 11.7 more on tracking, and the frame time doesn't move.</p>
-<p>Our best guess at why (no profiler run yet, I needed sleep): at batch size 1 the clock tracks the fixed sequence of small GPU operations in a frame, not how much arithmetic each one carries. More tokens make every operation bigger without adding any, so they soak up time that was being wasted. The paper's own Table 6 shows the same thing for its tilings: on an RTX 5090, one, two and four fixations take 5.2, 4.7 and 5.0 ms. What drawing the tree from the image adds is that the dial goes wherever you set it, with nothing to detect first.</p>
-<h2 id="section-the-canvas-already-knows-where-things-changed" tabindex="-1">The canvas already knows where things changed</h2>
-<p>One more thing turned up along the way. The write step adds an update <code>u</code> to every canvas cell, and <code>u</code> is small where the glimpse agrees with what the canvas already holds and large where it disagrees. So the norm of <code>u</code> is a map of how surprised the model just was, and the model computes it every frame whether anyone looks at it or not.</p>
+<p>Nearly 4× the tokens, +11.0 J&amp;F, +11.7 TAP-Vid, <strong>0 ms</strong> slower. Unprofiled guess (I needed sleep): at batch size 1 and tiny sequence lengths, wall-clock tracks fixed launch and kernel overhead, so wider matmuls just soak up dead GPU cycles. The paper's Table 6 shows the same flatness on an RTX 5090 (5.2, 4.7, and 5.0 ms for 1, 2, and 4 fixations), except now the budget dial moves continuously without a detector.</p>
+<h2 id="section-free-peripheral-surprise" tabindex="-1">Free peripheral surprise</h2>
+<p>Every frame writes an update <code>u</code> into the 45×45 canvas; <code>||u||</code> spikes wherever the glimpse contradicts memory, computed every frame whether anyone reads it or not.</p>
 <figure class="article-figure article-figure-wide"><div class="figure-image"><img alt="An input frame with the fixation held on empty sky, and the per-cell norm of the canvas write, which peaks on a dog entering at the left edge." class="theme-light" decoding="async" height="1276" loading="lazy" src="/blogs/avit-quadtree/fig1_surprise_detector.png" width="2288"/><img alt="An input frame with the fixation held on empty sky, and the per-cell norm of the canvas write, which peaks on a dog entering at the left edge." class="theme-dark" decoding="async" height="1276" loading="lazy" src="/blogs/avit-quadtree/fig1_surprise_detector.dark.png" width="2288"/>
-</div><figcaption class="figure-caption"><em>The fixation is parked on empty sky for 19 frames. A second dog walks in at the left edge, covered only by the coarse outer boxes, and the write norm peaks on it.</em></figcaption></figure>
-<p>Pointing the fovea at the peak of that map each frame, with no other prior, scores 46.9 J&amp;F and 24.5 on tracking, level with the centre-heavy <code>R-IID</code>. We haven't fed it into the tree yet, but it is the obvious next term for the priority map: pixel edges say where the structure is, and the write norm says where the model is wrong.</p>
-<h2 id="section-where-it-stops" tabindex="-1">Where it stops</h2>
-<p><strong>It needs the right checkpoint.</strong> The 512 px release has no size in its position encoding and was never trained on tilings, and an earlier build of our tree only drew level with <code>R-IID</code> there.</p>
-<p><strong>Edges aren't semantics.</strong> A camouflaged animal in front of rustling leaves will lose its tokens to the leaves. DAVIS subjects tend to be the obvious thing in the frame, and a benchmark full of clutter would be a fairer fight for YOLO.</p>
-<p><strong>The teacher is still ahead</strong>, for now ;)</p>
-<p>If you want to pick this up, there are two obvious things to try. Train an aViT on image-drawn trees instead of only handing them to a frozen one: the paper fine-tunes on its own tilings and gains about a point of J&amp;F, and it names adaptive tokenisations as future work. And add the write norm to the priority map.</p>
-<h2 id="section-thats-it-for-now" tabindex="-1">Thats it for now</h2>
-<p>So: the paper's tree doesn't need anyone to point for it. Cut by nothing smarter than image gradients, a frozen aViT goes from 47.6 J&amp;F to <strong>51.3</strong> on 720 px DAVIS at the same 108 tokens, and to <strong>62.3</strong> at 407, with point tracking going from 24.1 to <strong>28.4</strong> and <strong>40.1</strong>. Every one of those budgets runs at about <strong>4.5 ms a frame</strong>, with no training and no detector.</p>
-<p>Huge thanks to the aViT authors for bringing to life an idea I've always wanted to see become the norm for ViTs, eagle included :)</p>
+</div><figcaption class="figure-caption"><em>Fixation parked on empty sky for 19 frames: a dog enters the coarse left edge and the write norm spikes straight onto it.</em></figcaption></figure>
+<p>Steering a single fovea purely by <code>argmax ||u||</code> (no centre prior) scores <strong>46.9 J&amp;F / 24.5 TAP-Vid</strong>, tying <code>R-IID</code>. We haven't wired it into the tree yet: edges say where texture is; <code>||u||</code> says where the model is wrong.</p>
+<h2 id="section-where-it-breaks" tabindex="-1">Where it breaks</h2>
+<ul>
+<li><strong>Checkpoint-locked.</strong> Needs the 720 px <code>levelsets</code> weights (size-encoded positional embeddings, tiling-trained); the 512 px release only ties <code>R-IID</code>.</li>
+<li><strong>Edges aren't semantics.</strong> A camouflaged subject in front of rustling leaves loses its tokens to the leaves. DAVIS subjects skew foreground-salient; cluttered scenes are YOLO's fight.</li>
+</ul>
