@@ -1,0 +1,126 @@
+<p><a href="https://arxiv.org/abs/2612.25075">Theta</a> (Weight Space Labs) is a family of 200M, 1B, and 3B transformer autoencoders trained on roughly 50,000 open-weight models from Hugging Face. It slices a network's weight matrices into chunks of 256 floats and compresses each chunk into 128 <code>bf16</code> latents (2× fewer floats, or 8 bits per weight).</p>
+<p>Weight-space models like Theta are meant to learn general structure about neural networks: how weights are organized, how to compress them, and how to optimize or embed checkpoints. We ran noise controls, held-out model benchmarks, latent-optimization ablations, and neuron-permutation tests across all three sizes to check whether Theta actually learns neural network structure, or mostly compresses arbitrary numbers.</p>
+<p>Here is the short version:</p>
+<ul>
+<li><strong>Theta mostly acts as a chunk-by-chunk compressor for random numbers.</strong> On pure random noise, Theta-3B hits R² = 0.85 to 0.92, right around the 0.87 median reported on 50,000 real models. Smooth inputs like a normal cat photo actually get worse at 3B, unless you scramble the pixels into static first.</li>
+<li><strong>On unseen networks, weight structure barely helps.</strong> Shuffling the weights inside every layer of an unseen ResNet-18 or ViT-S leaves Theta-3B's reconstruction essentially unchanged. Simple 3-bit rounding (<code>INT3</code>, zero parameters, &lt;0.1s) beats Theta-3B on every held-out benchmark, even after 10 steps of refinement.</li>
+<li><strong>The latent-space training speedup mostly comes from basis rotation and LR warmup.</strong> On the paper's CIFAR-10 CNN benchmark, a fixed random orthogonal rotation alone matches plain Theta-200M, and adding a standard warmup-cosine schedule matches Theta-200M + norm shell in the same number of steps while running 10× faster.</li>
+<li><strong>Big gains on popular Hub models are largely memorization.</strong> Reordering hidden neurons (same function, different neuron order) wipes out most of Theta's advantage on <code>google/vit-base-patch16-224</code>, while a separately pretrained ViT-B/16 (<code>facebook/vit-mae-base</code>) never gets that large advantage over noise in the first place. Two small, real weight priors do survive all controls.</li>
+</ul>
+<p>All code, saved JSON results, and full methodological controls are open-sourced at <a href="https://github.com/SajayR/antitheta">github.com/SajayR/antitheta</a> (with per-seed tables and derivations in <a href="https://github.com/SajayR/antitheta/blob/main/DETAILS.md">DETAILS.md</a>). Throughout, R² measures weight reconstruction accuracy (1.0 is exact, 0.0 is no better than predicting the mean).</p>
+
+<h2 id="section-the-cat-test" tabindex="-1">The cat test</h2>
+<p>If Theta actually knows what neural networks look like, it should not be great at compressing inputs that have zero neural network structure, especially pure random static.</p>
+<p>We took a cat photo, rescaled its pixels down to normal weight magnitude (<code>std = 0.03</code>), and fed it through Theta disguised as GPT-2 <code>c_attn</code> weights. We ran the exact same photo in normal pixel order, after scrambling all the pixels into TV static, and after shuffling pixels strictly inside each 256-float chunk (unscrambling Theta's output afterward so we could look at it). We also ran the same test on a zero-padding 2048×256 text banner.</p>
+<figure class="article-figure article-figure-wide" data-widget="theta-cat-explorer" data-meta="/blogs/antitheta/cat_explorer.json" role="group" aria-label="Interactive comparison of a cat photo and a text banner compressed through Theta-200M, 1B, and 3B."><div class="figure-image"></div><figcaption class="figure-caption"><em>Drag across the output to compare against the original, switch pixel order, or try the 0%-padding text banner.</em></figcaption></figure>
+<p>On the normal photo, bigger Theta models do worse: R² drops from 0.90 at 200M to 0.68 at 3B, introducing vertical stripe artifacts. Scramble the exact same pixels into static, run the static through Theta, and unscramble the output, and the trend flips completely. Going from 200M to 3B makes the cat sharper (R² 0.54 → 0.71 → 0.84).</p>
+<p>Inside a real neural network, 256 adjacent weights look mostly uncorrelated, unlike smooth pixels in a photo. Theta is not learning what neural networks look like in any deep sense; it is learning to pack 256 uncorrelated floats at a time. The bigger the model gets, the better it packs random noise and the worse it handles smooth structure. Stripping per-chunk means and variances actually makes Theta-3B collapse further (−2.33 on the cat), while pure white noise carrying the image's exact per-chunk means decodes cleanly (+0.86). Shuffling pixels strictly inside each 256-float chunk already brings Theta-3B right back to 0.86.</p>
+
+<h3 id="section-pure-noise" tabindex="-1">Pure noise and chunk locality</h3>
+<p>Testing directly on unstructured random draws confirms the same behavior. Linear 2× compression on Gaussian noise tops out at R² = 0.50 for a fixed projection and 0.59 for finite-matrix SVD. A continuous autoencoder beats that ceiling nonlinearly by packing coarse values of multiple floats into fewer higher-precision latent floats. From 200M to 3B, Theta climbs from 0.54 to 0.85 on pure Gaussian noise (0.845 even with random layer-name embeddings) and hits 0.92 on random ±0.03 coin flips, above the 0.87 median reported on 50,000 real models.</p>
+<figure class="article-figure article-figure-wide" data-widget="theta-noise-codec" data-meta="/blogs/antitheta/noise_codec.json" role="group" aria-label="Scaling curves on pure unstructured noise versus 50k real models, and latent quantization comparing real GPT-2 weights against matched white noise."><div class="figure-image"></div><figcaption class="figure-caption"><em>Exact 2× compression (256 floats → 128 latents). In latent space, real GPT-2 weights and white noise overlap at every bit width.</em></figcaption></figure>
+<p>That bit-packing shows up directly in latent space: quantizing Theta-3B's latents stays flat down to 6 bits (3 bits per weight slot) and collapses below 4 bits, with real GPT-2 weights and matched white noise following almost the exact same curve. Chunks also barely interact inside the decoder. Perturbing one latent chunk in <code>fp32</code> keeps 99.8% of the output change inside that same chunk on noise and 95.3% on real ViT-S weights; replacing all neighboring chunks in a ViT-S window with Gaussian noise barely moves reconstruction (0.966 vs. 0.962 on a 64-chunk slice).</p>
+
+<h2 id="section-unseen-models" tabindex="-1">Unseen models</h2>
+<p>Section 1 leaves an obvious objection: maybe Theta happens to compress random noise well, while still doing something much smarter when you hand it real neural networks it has never seen before.</p>
+<p>To test that, we took Weight Space Labs' own held-out test benchmarks (small ResNet-18, ViT-S, and GPT-2 models kept out of Theta's training set; 3 checkpoints per task), compressed and decompressed their weights through Theta, and asked three questions: does Theta use the network's weight structure during reconstruction, do the reconstructed models still work on their actual tasks, and why do Theta's errors hurt accuracy so much?</p>
+
+<h3 id="section-real-vs-shuffled" tabindex="-1">Real weights vs. scrambled garbage</h3>
+<p>Take a real trained model, run it through Theta's compress and decompress round-trip, and measure weight R². Now take the exact same model, randomly shuffle the weights inside every layer (turning a working classifier or language model into useless garbage made of the same numbers), and run that through Theta too. If Theta understands neural network structure, it should reconstruct the real model much more accurately than the scrambled garbage.</p>
+<figure class="article-figure article-figure-wide" data-widget="theta-zoo-shuffle" data-meta="/blogs/antitheta/eval_zoos.json" role="group" aria-label="Real versus within-layer shuffled weight reconstruction R² across Theta-200M, 1B, and 3B on unseen ResNet-18, ViT-S, and GPT-2 models."><div class="figure-image"></div><figcaption class="figure-caption"><em>Held-out models (n = 3 per benchmark). ResNet-18 CIFAR-100 omitted: one low-std layer blows up Theta-3B to R² = −0.96 vs. +0.69 shuffled.</em></figcaption></figure>
+<p>At 200M, real vision models keep a small lead. By 3B, that lead basically disappears across every R² pooling definition: ViT-S ties at 0.855 vs. 0.855, and ResNet-18 CIFAR-10 sits at 0.722 vs. 0.721. On GPT-2 LM1B, shuffled weights actually score higher overall (0.924 vs. 0.910) because the large token embedding table has smoother, more correlated rows; on the transformer blocks alone, real weights lead by 0.002.</p>
+
+<h3 id="section-downstream-baselines" tabindex="-1">Do decoded models actually work?</h3>
+<p>Weight R² only tells you how close the numbers look. Next, we plugged the decompressed weights back into each ResNet-18, ViT-S, and GPT-2 and evaluated their real task accuracy (CIFAR-10, CIFAR-100) and language loss (WikiText-2). To see whether a 3B model trained on 50,000 checkpoints beats dead-simple compression, we compared Theta-3B against two baselines that have never seen a neural network:</p>
+<ul>
+<li><code>INT3</code>: parameter-free 3-bit uniform rounding (3 bits per weight vs. Theta's 8 bits per weight in <code>bf16</code> latents; quantizes all float tensors in &lt;0.1s).</li>
+<li><code>NoiseBitPacker</code>: a 397K-parameter MLP trained for 33 seconds purely on random Gaussian noise.</li>
+</ul>
+<p>We also ran Theta's official 10-step <code>fp32</code> latent refinement on model 0 of each benchmark (10 Adam steps optimizing the compressed latents <code>z</code> through the frozen 3B decoder to lower weight MSE, taking 9 to 22 minutes per model).</p>
+<figure class="article-figure article-figure-wide" data-widget="theta-baselines" data-meta="/blogs/antitheta/eval_zoos.json" role="group" aria-label="Downstream accuracy and WikiText-2 loss across all four unseen benchmarks comparing Theta-3B 0-step, 10-step refinement, NoiseBitPacker, and INT3, plus matched-bitrate quantization."><div class="figure-image"></div><figcaption class="figure-caption"><em>3-model means per benchmark (10-step refinement on model 0; hover any bar for exact model 0 numbers). Switch to Matched bitrate to compare at identical bits per weight.</em></figcaption></figure>
+<p class="table-caption" id="theta-table-caption-1"><strong>Held-out benchmarks.</strong> 0-step Theta-3B, NoiseBP, and INT3 are 3-model means; 10-step <code>fp32</code> refinement is on model 0 (exact model 0 pairs are in the interactive toggle above).</p>
+<div aria-labelledby="theta-table-caption-1" class="article-table" role="region" tabindex="0"><table data-columns="6" id="theta-table-1">
+<thead>
+<tr>
+<th scope="col">Held-out benchmark</th>
+<th scope="col" style="text-align:right">Original</th>
+<th scope="col" style="text-align:right">Theta-3B (0-step)</th>
+<th scope="col" style="text-align:right">Theta-3B (10-step)</th>
+<th scope="col" style="text-align:right">397K NoiseBP</th>
+<th scope="col" style="text-align:right">INT3</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ResNet-18 CIFAR-10 (acc ↑)</td>
+<td style="text-align:right">91.0%</td>
+<td style="text-align:right">85.9%</td>
+<td style="text-align:right">88.6%</td>
+<td style="text-align:right">89.4%</td>
+<td style="text-align:right"><strong>89.5%</strong></td>
+</tr>
+<tr>
+<td>ResNet-18 CIFAR-100 (acc ↑)</td>
+<td style="text-align:right">70.5%</td>
+<td style="text-align:right">61.4%</td>
+<td style="text-align:right">66.5%</td>
+<td style="text-align:right">66.2%</td>
+<td style="text-align:right"><strong>68.4%</strong></td>
+</tr>
+<tr>
+<td>ViT-S CIFAR-10 (acc ↑)</td>
+<td style="text-align:right">85.1%</td>
+<td style="text-align:right">74.4%</td>
+<td style="text-align:right">81.9%</td>
+<td style="text-align:right">82.2%</td>
+<td style="text-align:right"><strong>83.3%</strong></td>
+</tr>
+<tr>
+<td>GPT-2 LM1B (WT-2 loss ↓)</td>
+<td style="text-align:right">6.08</td>
+<td style="text-align:right">7.61</td>
+<td style="text-align:right">7.10</td>
+<td style="text-align:right">6.67</td>
+<td style="text-align:right"><strong>6.51</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><code>INT3</code> beats 0-step Theta-3B on all 12 held-out models and still beats 10-step refined Theta-3B on all four benchmarks. <code>NoiseBitPacker</code> beats 0-step Theta-3B on all four and beats 10-step refinement on three of four (trailing slightly on ResNet-18 CIFAR-100: 66.2% vs. 66.5%). Refinement isn't specific to real networks either: 10 steps of 3B backprop boost shuffled ResNet-18 slightly more than real ResNet-18 (0.721 → 0.791 vs. 0.722 → 0.783), and give real ViT-S only a 0.011 R² edge over shuffled. Under strict matched-rate latent quantization, Theta-3B does beat <code>NoiseBitPacker</code> at 1.5 bits per weight, while <code>INT2</code>–<code>INT4</code> beats both at 2 bits per weight and above.</p>
+
+<h3 id="section-structured-error" tabindex="-1">Structured error</h3>
+<p>Even when Theta gets decent weight R² (0.855 on ViT-S), the reconstructed model loses much more accuracy than you would expect from that error size. To test why, we took Theta's exact reconstruction errors on ViT-S and randomly shuffled them inside each weight matrix, keeping the average error size identical while destroying any pattern in the errors.</p>
+<figure class="article-figure article-figure-wide" data-widget="theta-error-gap" data-meta="/blogs/antitheta/eval_zoos.json" role="group" aria-label="ViT-S CIFAR-10 accuracy under Theta decoding, Theta plus per-row norm restoration, and matched-size shuffled error across 200M, 1B, and 3B."><div class="figure-image"></div><figcaption class="figure-caption"><em>Shuffling Theta's own errors inside each matrix recovers 9 to 49 percentage points on ViT-S. Hover any bar for norm shrinkage and recovery share.</em></figcaption></figure>
+<p>Shuffling Theta's own errors raises ViT-S accuracy by 48.5 percentage points at 200M, 17.3 at 1B, and 8.7 at 3B. Part of that penalty comes from MSE shrinkage toward zero: decoded weights have 13% to 20% smaller norms than the originals, and rescaling each row back to its original norm closes roughly a third to two-fifths of the gap at every size. The rest comes from non-random spatial structure in Theta's error inside each weight matrix.</p>
+
+<h2 id="section-latent-optimization" tabindex="-1">Latent-space optimization</h2>
+<p>In Paper Table 5, training a 14.7K-parameter CIFAR-10 CNN inside Theta-200M's latent space (decoding <code>w = Dec(z)</code> each step and backpropagating loss into <code>z</code> through the frozen decoder) reaches 66% test accuracy in far fewer steps than Adam in weight space. Projecting <code>z</code> onto a fixed-norm "shell" for the first 1,500 steps speeds it up further. Across 10 paired seeds, tuned constant-LR Adam takes a median of 5,995 steps, plain Theta-200M takes 3,760, and Theta-200M + norm shell takes 2,845.</p>
+<p>We tested this across 10 paired seeds plus a preregistered held-out split to isolate where both speedups come from.</p>
+<figure class="article-figure article-figure-wide" data-widget="theta-latent-opt" data-meta="/blogs/antitheta/latent_opt.json" role="group" aria-label="Paired 10-seed step counts to 66% CIFAR-10 test accuracy and seed-2000 decoder gain trajectory."><div class="figure-image"></div><figcaption class="figure-caption"><em>Paper Table 5 setup (dot = 1 seed, bar = median). Toggle Controls for schedule and basis ablations; hover Panel B for latent norm and accuracy.</em></figcaption></figure>
+<p><strong>Explaining plain Theta-200M.</strong> On this CNN, gradients within each output neuron are strongly correlated across weights. Diagonal Adam struggles in the standard basis because it scales each weight independently; plain SGD with momentum (4,355 steps) already beats tuned constant-LR Adam (5,995 steps). Reparameterizing each neuron's weights in a fixed random orthogonal basis (<code>w = Q u</code>, optimizing <code>u</code> with Adam, zero warmup, no VAE) matches plain Theta-200M at the same constant learning rate (3,840 vs. 3,760 steps, p = 0.85). Adding a standard warmup-cosine schedule to plain Adam without any rotation lands in the same range (3,640 steps on held-out seeds).</p>
+<p>Paper Table 5 does test a random linear decoder (<code>w = w₀ + zR</code>, 5,656 steps) and concludes random reparameterization does not explain the speedup. That baseline shares one non-orthogonal <code>128×256</code> matrix across every token; Theta's nonlinear decoder has a different local Jacobian per token, and switching to an unshared orthogonal rotation per token recovers the speedup.</p>
+<p><strong>What the norm shell does.</strong> Panel B tracks seed 2000 across training. Without the shell, latents drift outward from <code>‖z‖ ≈ 11.3</code> to <code>20.5</code> and Theta's nonlinear decoder produces erratic gain spikes up to 1.2. Holding latents on a fixed-norm sphere for 1,500 steps suppresses those spikes and creates a smooth ~5× warmup ramp in effective step size.</p>
+<p>Pairing our fixed random rotation with a standard warmup-cosine schedule matches Theta-200M + norm shell at 66% accuracy (2,835 vs. 2,845 steps; held-out 2,855 vs. 2,805, p = 0.90) while running 10× faster in wall-clock time. Controls confirm the warmup ramp is what matters: decay-only (4,140) and high-to-low reversal (6,470) lose the speedup, putting the shell on a linear rotation fails (4,075) because a linear map has constant gain, and adding an extra 5× warmup onto plain Theta compounds its built-in early gain ramp (~21× total) and starves the first 1,500 steps (3,895 steps).</p>
+<p><strong>What's left from Theta, and what beats both.</strong> Theta does provide a small basis advantage over a purely random rotation: freezing the eigenbasis of Theta's decoder Jacobian at initialization saves ~12% in steps (3,380 vs. 3,840, p = 0.006). A 3-seed permutation test confirms the structure is just per-neuron grouping rather than spatial filter layout: scrambling weights within each neuron barely slows training (4,000 vs. 3,600 steps), while scrambling across neurons breaks it past the 6,000-step cap. And if faster training is the goal, standard methods built for correlated gradients go much further with no generative model: a static gradient-covariance basis reaches 1,945 steps, and <code>Muon + Adam</code> reaches 785 steps in 2.5 seconds.</p>
+
+<h2 id="section-memorization-and-priors" tabindex="-1">Memorization and real weight priors</h2>
+<p>Section 2 only tested small held-out checkpoints. Checking popular pretrained Hub models splits cleanly: most barely beat noise to begin with (<code>bert-base-uncased</code> encoder is only +0.03 over Gaussian noise with no permutation drop, and GPT-2's <code>mlp.c_fc</code> is +0.01), while the two models with big leads over noise have completely different causes.</p>
+<figure class="article-figure article-figure-wide" data-widget="theta-priors" data-meta="/blogs/antitheta/memorization_priors.json" role="group" aria-label="Memorization on seen google/vit-base versus separately pretrained facebook/vit-mae-base, ImageNet ResNet-18 3x3 conv smoothness across scale, and ViT-S update versus init retention."><div class="figure-image"></div><figcaption class="figure-caption"><em>Flip Panel A between Theta-1B and 3B. ResNet-18 3×3 smoothness (B) and ViT-S update retention (C) survive all permutation controls.</em></figcaption></figure>
+<p><strong>Checkpoint memorization (Panel A).</strong> Reordering the hidden neurons of a network (and matching the adjacent layer) gives a mathematically identical model with the exact same outputs on every input, just written in a different neuron order. A model that understands neural networks should not care; a model that memorized a specific Hub checkpoint will break when the neuron order changes.</p>
+<p>On <code>google/vit-base-patch16-224</code> (the widely fine-tuned base checkpoint behind a large share of the ~3,900 <code>vit</code> models in Theta's 50k corpus, which share its neuron ordering), permuting hidden neurons drops Theta-1B reconstruction from 0.90 to 0.72 overall, and knocks <code>attn_out</code> (0.88 → 0.61) and <code>mlp_out</code> (0.89 → 0.61) straight to row-shuffled noise levels. For <code>query</code> and <code>key</code>, where neuron permutation leaves the input side untouched, replacing them with singular-value-matched random matrices (Spectral Twins) drops them similarly down to ~0.68. At Theta-3B, the same hidden-neuron permutation drops <code>google/vit-base</code> from 0.91 to 0.85 overall (vs. 0.83 row-shuffled), with <code>attn_out</code> and <code>mlp_out</code> dropping from 0.90 to 0.82 (matching noise).</p>
+<p>By contrast, a separately pretrained ViT-B/16 with identical layer shapes (<code>facebook/vit-mae-base</code>; only 4 <code>vit_mae</code> entries appear in the 50k corpus) never gets that large memorization bonus in the first place — its transformer layers sit just above shuffled noise at 1B (0.73–0.76 vs. 0.71–0.72), and the exact same permutation test produces almost no drop (0.784 → 0.779 at 1B, and 0.874 → 0.871 at 3B).</p>
+<p><strong>Two real weight priors (Panels B and C).</strong> Two weight-space signals cleanly survive permutation and negative controls:</p>
+<ul>
+<li><strong>3×3 convolutional smoothness.</strong> Unlike <code>google/vit-base</code>, ImageNet ResNet-18 keeps its entire gain under channel permutation (and under moving whole 3×3 filters intact), while scrambling entries inside each 3×3 filter drops <code>layer4</code> sharply. That advantage shrinks as Theta scales up (+0.38 at 200M → +0.17 at 1B → +0.06 at 3B), because larger models get much better at compressing scrambled noise while real <code>layer4</code> R² dips slightly from 1B to 3B.</li>
+<li><strong>Higher retention of learned updates than random init.</strong> Splitting trained ViT-S weights into their saved epoch-0 initialization plus learned training update (<code>w₀ + Δw</code>), Theta-3B preserves more of the learned update (0.855) than the random init (0.742). Shuffling <code>Δw</code> removes the gap completely, showing Theta-3B puts more reconstruction budget into correlated training updates even when overall R² matches noise.</li>
+</ul>
+
+<h3 id="section-model-embeddings" tabindex="-1">Model embeddings</h3>
+<p>Theta is also used to embed whole checkpoints into a shared 50k-model atlas (<code>theta-embeddings</code>). Probing what nearest-neighbor retrieval relies on shows a sharp shift with scale:</p>
+<ul>
+<li>At 200M, replacing a model's weights with matched Gaussian noise still retrieves the real model as its #1 neighbor 11 out of 17 times, and pairing real GPT-2 weights with ResNet-50 layer names leaves all 10 nearest neighbors as GPT-2. Embeddings at 200M mostly key on gross weight statistics and tensor shapes.</li>
+<li>At 3B, that same GPT-2 + ResNet-50 layer-name swap shifts 8 of 10 neighbors to vision models (0/10 GPT-2), even though swapping layer names barely affects weight reconstruction (≤0.011 R²). Untrained random initializations at 3B also land right in their architecture family for BERT (10/10) and ViT (8/10), though not for GPT-2 (0/10). At 3B, model embeddings rely heavily on layer-name metadata rather than trained weights alone.</li>
+</ul>
+
+<h2 id="section-takeaway" tabindex="-1">Takeaway</h2>
+<p>Across noise controls, held-out models, latent optimization, and permutation tests, Theta mostly behaves as a chunk-local float codec alongside some memorization of popular Hub checkpoints, rather than a general model of neural network weights. Making it bigger mostly buys better compression of arbitrary noise, while the few genuine priors it learns (3×3 conv smoothness, higher retention of training updates, a modest Jacobian basis edge, and better compression below 2 bits per weight) remain small or shrink relative to noise with scale.</p>
+<p>Full scripts, saved results, and per-seed tables are at <a href="https://github.com/SajayR/antitheta">github.com/SajayR/antitheta</a>. Thanks to Weight Space Labs for openly releasing the Theta checkpoints, 50k model embeddings, and held-out evaluation zoos — none of these controls would have been possible without open artifacts.</p>

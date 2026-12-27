@@ -1,0 +1,362 @@
+{
+  "vit_b16": {
+    "theta-1B": {
+      "google": {
+        "perm_max_diff": 4.89e-06,
+        "real": {
+          "attn_out": 0.8777,
+          "classifier": 0.6899,
+          "key": 0.9146,
+          "mlp_inter": 0.9092,
+          "mlp_out": 0.8935,
+          "other": 0.9514,
+          "patch_emb": 0.9275,
+          "pos_emb": 0.9788,
+          "query": 0.9155,
+          "value": 0.8883,
+          "ALL": 0.9013
+        },
+        "fn_perm": {
+          "attn_out": 0.6137,
+          "classifier": 0.69,
+          "key": 0.8498,
+          "mlp_inter": 0.7836,
+          "mlp_out": 0.6103,
+          "other": 0.9514,
+          "patch_emb": 0.9291,
+          "pos_emb": 0.9788,
+          "query": 0.8472,
+          "value": 0.7914,
+          "ALL": 0.7248
+        },
+        "spectral_Q1SQ2": {
+          "attn_out": 0.6373,
+          "classifier": 0.6977,
+          "key": 0.6861,
+          "mlp_inter": 0.7109,
+          "mlp_out": 0.6132,
+          "other": 0.6816,
+          "patch_emb": 0.7225,
+          "pos_emb": 0.6788,
+          "query": 0.6831,
+          "value": 0.6486,
+          "ALL": 0.6622
+        },
+        "row_shuf": {
+          "attn_out": 0.6384,
+          "classifier": 0.6942,
+          "key": 0.6917,
+          "mlp_inter": 0.7105,
+          "mlp_out": 0.6147,
+          "other": 0.8859,
+          "patch_emb": 0.7041,
+          "pos_emb": 0.773,
+          "query": 0.6978,
+          "value": 0.6556,
+          "ALL": 0.6655
+        }
+      },
+      "mae": {
+        "perm_max_diff": 6.44e-06,
+        "real": {
+          "attn_out": 0.7342,
+          "key": 0.7475,
+          "mlp_inter": 0.7262,
+          "mlp_out": 0.7571,
+          "other": 0.6476,
+          "patch_emb": 0.7326,
+          "pos_emb": 0.9952,
+          "query": 0.7522,
+          "value": 0.7297,
+          "ALL": 0.7843
+        },
+        "fn_perm": {
+          "attn_out": 0.7288,
+          "key": 0.7466,
+          "mlp_inter": 0.7254,
+          "mlp_out": 0.7434,
+          "other": 0.6476,
+          "patch_emb": 0.7324,
+          "pos_emb": 0.9952,
+          "query": 0.7493,
+          "value": 0.729,
+          "ALL": 0.779
+        },
+        "spectral_Q1SQ2": {
+          "attn_out": 0.7117,
+          "key": 0.7168,
+          "mlp_inter": 0.712,
+          "mlp_out": 0.7091,
+          "other": 0.4624,
+          "patch_emb": 0.3011,
+          "pos_emb": 0.6464,
+          "query": 0.7161,
+          "value": 0.712,
+          "ALL": 0.6938
+        },
+        "row_shuf": {
+          "attn_out": 0.7115,
+          "key": 0.7159,
+          "mlp_inter": 0.7124,
+          "mlp_out": 0.7231,
+          "other": 0.5537,
+          "patch_emb": 0.6166,
+          "pos_emb": 0.6401,
+          "query": 0.714,
+          "value": 0.7111,
+          "ALL": 0.704
+        }
+      }
+    },
+    "theta-3B": {
+      "google": {
+        "perm_max_diff": 4.89e-06,
+        "real": {
+          "attn_out": 0.8991,
+          "classifier": 0.6648,
+          "key": 0.925,
+          "mlp_inter": 0.9028,
+          "mlp_out": 0.9045,
+          "other": 0.9518,
+          "patch_emb": 0.924,
+          "pos_emb": 0.9803,
+          "query": 0.9251,
+          "value": 0.9071,
+          "ALL": 0.9077
+        },
+        "fn_perm": {
+          "attn_out": 0.8163,
+          "classifier": 0.6684,
+          "key": 0.898,
+          "mlp_inter": 0.8654,
+          "mlp_out": 0.8156,
+          "other": 0.9518,
+          "patch_emb": 0.9332,
+          "pos_emb": 0.9803,
+          "query": 0.8985,
+          "value": 0.867,
+          "ALL": 0.8512
+        },
+        "spectral_Q1SQ2": {
+          "attn_out": 0.8205,
+          "classifier": 0.7346,
+          "key": 0.8369,
+          "mlp_inter": 0.8473,
+          "mlp_out": 0.8252,
+          "other": 0.7938,
+          "patch_emb": 0.8377,
+          "pos_emb": 0.7819,
+          "query": 0.835,
+          "value": 0.8213,
+          "ALL": 0.8333
+        },
+        "row_shuf": {
+          "attn_out": 0.8164,
+          "classifier": 0.6719,
+          "key": 0.8295,
+          "mlp_inter": 0.8419,
+          "mlp_out": 0.8151,
+          "other": 0.935,
+          "patch_emb": 0.8105,
+          "pos_emb": 0.8388,
+          "query": 0.8311,
+          "value": 0.8149,
+          "ALL": 0.8265
+        }
+      },
+      "mae": {
+        "perm_max_diff": 6.44e-06,
+        "real": {
+          "attn_out": 0.8518,
+          "key": 0.8664,
+          "mlp_inter": 0.846,
+          "mlp_out": 0.8567,
+          "other": 0.0477,
+          "patch_emb": 0.1665,
+          "pos_emb": 0.9848,
+          "query": 0.8646,
+          "value": 0.8572,
+          "ALL": 0.8738
+        },
+        "fn_perm": {
+          "attn_out": 0.8488,
+          "key": 0.8641,
+          "mlp_inter": 0.8434,
+          "mlp_out": 0.8527,
+          "other": 0.0477,
+          "patch_emb": 0.1655,
+          "pos_emb": 0.9848,
+          "query": 0.8625,
+          "value": 0.8563,
+          "ALL": 0.8712
+        },
+        "spectral_Q1SQ2": {
+          "attn_out": 0.8453,
+          "key": 0.8482,
+          "mlp_inter": 0.8383,
+          "mlp_out": 0.8429,
+          "other": 0.1177,
+          "patch_emb": 0.3056,
+          "pos_emb": 0.7648,
+          "query": 0.8462,
+          "value": 0.8437,
+          "ALL": 0.8211
+        },
+        "row_shuf": {
+          "attn_out": 0.8411,
+          "key": 0.8436,
+          "mlp_inter": 0.8368,
+          "mlp_out": 0.8433,
+          "other": 0.0307,
+          "patch_emb": 0.3007,
+          "pos_emb": 0.7636,
+          "query": 0.8422,
+          "value": 0.843,
+          "ALL": 0.8267
+        }
+      }
+    }
+  },
+  "resnet18": {
+    "models": [
+      "200M",
+      "1B",
+      "3B"
+    ],
+    "stages": {
+      "layer4_3x3": {
+        "real": [
+          0.8347,
+          0.8678,
+          0.8454
+        ],
+        "fn_perm": [
+          0.836,
+          0.8675,
+          0.8475
+        ],
+        "keep_3x3": [
+          0.8354,
+          0.8668,
+          0.8465
+        ],
+        "row_shuf": [
+          0.4571,
+          0.6941,
+          0.7805
+        ]
+      },
+      "layer3_3x3": {
+        "real": [
+          0.8187,
+          0.8724,
+          0.893
+        ],
+        "fn_perm": [
+          0.8206,
+          0.872,
+          0.8941
+        ],
+        "keep_3x3": [
+          0.82,
+          0.8686,
+          0.8923
+        ],
+        "row_shuf": [
+          0.4919,
+          0.7216,
+          0.8385
+        ]
+      },
+      "layer2_3x3": {
+        "real": [
+          0.7115,
+          0.8514,
+          0.886
+        ],
+        "fn_perm": [
+          0.7136,
+          0.8525,
+          0.8839
+        ],
+        "keep_3x3": [
+          0.7023,
+          0.8438,
+          0.8834
+        ],
+        "row_shuf": [
+          0.5919,
+          0.7475,
+          0.8516
+        ]
+      },
+      "layer1_3x3": {
+        "real": [
+          0.8037,
+          0.8671,
+          0.9011
+        ],
+        "fn_perm": [
+          0.8024,
+          0.8663,
+          0.898
+        ],
+        "keep_3x3": [
+          0.7653,
+          0.8575,
+          0.8942
+        ],
+        "row_shuf": [
+          0.7378,
+          0.7736,
+          0.8636
+        ]
+      },
+      "ALL": {
+        "real": [
+          0.7818,
+          0.8209,
+          0.8667
+        ],
+        "fn_perm": [
+          0.7831,
+          0.8209,
+          0.8672
+        ],
+        "keep_3x3": [
+          0.7772,
+          0.8177,
+          0.8666
+        ],
+        "row_shuf": [
+          0.595,
+          0.7277,
+          0.8321
+        ]
+      }
+    }
+  },
+  "init_vs_update": {
+    "real_w0+D": {
+      "pooled_a": 0.7422,
+      "pooled_b": 0.8549,
+      "diff_ba": 0.1128,
+      "med_layer_a": 0.7361,
+      "med_layer_b": 0.869
+    },
+    "ctrl_w0+D_tshuf": {
+      "pooled_a": 0.8046,
+      "pooled_b": 0.806,
+      "diff_ba": 0.0014,
+      "med_layer_a": 0.8031,
+      "med_layer_b": 0.8037
+    },
+    "ctrl_w0+D_rshuf": {
+      "pooled_a": 0.8015,
+      "pooled_b": 0.8056,
+      "diff_ba": 0.004,
+      "med_layer_a": 0.7997,
+      "med_layer_b": 0.8029
+    }
+  }
+}

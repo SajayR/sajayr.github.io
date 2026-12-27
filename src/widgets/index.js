@@ -5,8 +5,25 @@ import chart from "./chart.js";
 import fovea from "./fovea.js";
 import player from "./player.js";
 import quadtree from "./quadtree.js";
+import thetaCat from "./theta-cat.js";
+import thetaNoise from "./theta-noise.js";
+import { zooShuffle, zooBaselines, zooErrorGap } from "./theta-zoos.js";
+import thetaLatent from "./theta-latent.js";
+import thetaPriors from "./theta-priors.js";
 
-const widgets = { "accuracy-chart": chart, "fovea-explorer": fovea, "glimpse-player": player, "quadtree-builder": quadtree };
+const widgets = {
+  "accuracy-chart": chart,
+  "fovea-explorer": fovea,
+  "glimpse-player": player,
+  "quadtree-builder": quadtree,
+  "theta-cat-explorer": thetaCat,
+  "theta-noise-codec": thetaNoise,
+  "theta-zoo-shuffle": zooShuffle,
+  "theta-baselines": zooBaselines,
+  "theta-error-gap": zooErrorGap,
+  "theta-latent-opt": thetaLatent,
+  "theta-priors": thetaPriors,
+};
 
 export function mountWidget(figure) {
   const host = figure.querySelector(".figure-image");

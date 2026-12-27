@@ -1,0 +1,152 @@
+{
+  "models": [
+    "Theta-200M",
+    "Theta-1B",
+    "Theta-3B"
+  ],
+  "svd_ceiling": 0.5913,
+  "fixed_linear_ceiling": 0.5,
+  "scaling": [
+    {
+      "id": "coin",
+      "name": "Coin flips (\u00b10.03)",
+      "label": "Random \u00b10.03 coin flips",
+      "color": "riid",
+      "marker": "circle",
+      "dashed": false,
+      "values": [
+        0.5331,
+        0.7555,
+        0.9237
+      ]
+    },
+    {
+      "id": "models",
+      "name": "50k real models",
+      "label": "50k real HF models (paper median)",
+      "color": "obj",
+      "marker": "square",
+      "dashed": false,
+      "values": [
+        0.7,
+        0.8,
+        0.87
+      ]
+    },
+    {
+      "id": "unif",
+      "name": "Uniform noise",
+      "label": "Pure Uniform noise",
+      "color": "muted",
+      "marker": "triangle",
+      "dashed": true,
+      "values": [
+        0.5337,
+        0.7244,
+        0.8613
+      ]
+    },
+    {
+      "id": "gauss",
+      "name": "Gaussian noise",
+      "label": "Pure Gaussian noise (std 0.05)",
+      "color": "uiid",
+      "marker": "diamond",
+      "dashed": true,
+      "values": [
+        0.5353,
+        0.7099,
+        0.8457
+      ]
+    },
+    {
+      "id": "cat",
+      "name": "Normal cat (smooth)",
+      "label": "Normal cat photo (smooth pixels)",
+      "color": "ours",
+      "marker": "circle",
+      "dashed": true,
+      "values": [
+        0.9025,
+        0.8739,
+        0.6805
+      ]
+    }
+  ],
+  "quant_bits": [
+    "16",
+    "8",
+    "6",
+    "4",
+    "3",
+    "2"
+  ],
+  "quant_bw": [
+    "8",
+    "4",
+    "3",
+    "2",
+    "1.5",
+    "1"
+  ],
+  "quant_gpt2": [
+    0.8553,
+    0.8548,
+    0.848,
+    0.7347,
+    0.4293,
+    0.0463
+  ],
+  "quant_noise": [
+    0.847,
+    0.8466,
+    0.84,
+    0.731,
+    0.4318,
+    0.0144
+  ],
+  "noise_eps": [
+    "0.01",
+    "0.05",
+    "0.10",
+    "0.20",
+    "0.30",
+    "0.50"
+  ],
+  "perturb_gpt2": [
+    0.8581,
+    0.8418,
+    0.796,
+    0.6514,
+    0.4926,
+    0.2258
+  ],
+  "perturb_noise": [
+    0.8468,
+    0.8294,
+    0.7804,
+    0.6292,
+    0.4639,
+    0.1908
+  ],
+  "lipschitz": {
+    "gpt2": 2.91,
+    "noise": 2.98
+  },
+  "locality": {
+    "noise_gauss_0.05": {
+      "self_token_energy": 0.9981,
+      "cross_token_energy": 0.0019
+    },
+    "vit_s_c10_model00": {
+      "per_token_self_share": {
+        "100": 0.949,
+        "700": 0.9699,
+        "1500": 0.9515
+      },
+      "pooled_self_share": 0.9534,
+      "context_swap_real_neighbors_r2": 0.9662,
+      "context_swap_noise_neighbors_r2": 0.9622
+    }
+  }
+}

@@ -122,6 +122,25 @@ export const publications = [
 
 export const posts = [
   {
+    slug: "antitheta",
+    title: "What Does Theta Actually Learn About Neural Network Weights?",
+    category: "Weights",
+    date: null,
+    excerpt: "Weight Space Labs trained 200M–3B autoencoders on 50,000 open-weight models. Across noise controls, unseen benchmarks, latent optimization, and permutation tests, Theta mostly acts as a chunk-local float codec alongside checkpoint memorization.",
+    sections: [
+      { id: "section-the-cat-test", title: "The cat test", level: 2 },
+      { id: "section-pure-noise", title: "Pure noise and chunk locality", level: 3 },
+      { id: "section-unseen-models", title: "Unseen models", level: 2 },
+      { id: "section-real-vs-shuffled", title: "Real weights vs. scrambled garbage", level: 3 },
+      { id: "section-downstream-baselines", title: "Do decoded models actually work?", level: 3 },
+      { id: "section-structured-error", title: "Structured error", level: 3 },
+      { id: "section-latent-optimization", title: "Latent-space optimization", level: 2 },
+      { id: "section-memorization-and-priors", title: "Memorization and real weight priors", level: 2 },
+      { id: "section-model-embeddings", title: "Model embeddings", level: 3 },
+      { id: "section-takeaway", title: "Takeaway", level: 2 },
+    ],
+  },
+  {
     slug: "avit-quadtree",
     title: "Out of the corner of its eye: Active Vision Transformers that pick where to look",
     category: "Vision",

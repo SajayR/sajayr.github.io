@@ -1,0 +1,176 @@
+{
+  "models": [
+    "theta-200M",
+    "theta-1B",
+    "theta-3B"
+  ],
+  "modelLabels": {
+    "theta-200M": "Theta-200M",
+    "theta-1B": "Theta-1B",
+    "theta-3B": "Theta-3B"
+  },
+  "subjects": {
+    "cat": {
+      "label": "Cat photo (512\u00d7341 RGB)",
+      "short": "Cat photo",
+      "aspect": "512 / 341",
+      "orig": "/blogs/antitheta/cat_orig.webp",
+      "modes": {
+        "norm": {
+          "label": "Normal pixel order",
+          "short": "Normal",
+          "input": "/blogs/antitheta/cat_orig.webp",
+          "inputLabel": "Original photo (smooth pixels)",
+          "outputs": {
+            "theta-200M": {
+              "src": "/blogs/antitheta/cat_t200M_norm.webp",
+              "r2": 0.9025,
+              "psnr": 25.73
+            },
+            "theta-1B": {
+              "src": "/blogs/antitheta/cat_t1B_norm.webp",
+              "r2": 0.8739,
+              "psnr": 24.61
+            },
+            "theta-3B": {
+              "src": "/blogs/antitheta/cat_t3B_norm.webp",
+              "r2": 0.6805,
+              "psnr": 20.57
+            }
+          }
+        },
+        "shuf": {
+          "label": "Scrambled into static \u2192 unscrambled",
+          "short": "Global static",
+          "input": "/blogs/antitheta/cat_static.webp",
+          "inputLabel": "All pixels scrambled into static",
+          "outputs": {
+            "theta-200M": {
+              "src": "/blogs/antitheta/cat_t200M_unshuf.webp",
+              "r2": 0.5389,
+              "psnr": 18.98
+            },
+            "theta-1B": {
+              "src": "/blogs/antitheta/cat_t1B_unshuf.webp",
+              "r2": 0.7102,
+              "psnr": 20.99
+            },
+            "theta-3B": {
+              "src": "/blogs/antitheta/cat_t3B_unshuf.webp",
+              "r2": 0.843,
+              "psnr": 23.65
+            }
+          }
+        },
+        "wtshuf": {
+          "label": "Shuffled inside each 256-float chunk",
+          "short": "Within-chunk",
+          "input": "/blogs/antitheta/cat_wtshuf_in.webp",
+          "inputLabel": "Shuffled only inside each 256-float chunk",
+          "outputs": {
+            "theta-200M": {
+              "src": "/blogs/antitheta/cat_t200M_wtshuf.webp",
+              "r2": 0.6828,
+              "psnr": 20.6
+            },
+            "theta-1B": {
+              "src": "/blogs/antitheta/cat_t1B_wtshuf.webp",
+              "r2": 0.7655,
+              "psnr": 21.91
+            },
+            "theta-3B": {
+              "src": "/blogs/antitheta/cat_t3B_wtshuf.webp",
+              "r2": 0.8565,
+              "psnr": 24.05
+            }
+          }
+        }
+      },
+      "controls3B": {
+        "per_tok_std_r2": -2.3301,
+        "iid_plus_dc_r2": 0.8607
+      }
+    },
+    "banner": {
+      "label": "Text banner (2048\u00d7256, 0% pad)",
+      "short": "Text banner",
+      "aspect": "8 / 1",
+      "orig": "/blogs/antitheta/banner_orig.webp",
+      "modes": {
+        "norm": {
+          "label": "Normal pixel order",
+          "short": "Normal",
+          "input": "/blogs/antitheta/banner_orig.webp",
+          "inputLabel": "Original banner (0% padding, exact 2048\u00d7256)",
+          "outputs": {
+            "theta-200M": {
+              "src": "/blogs/antitheta/banner_t200M_norm.webp",
+              "r2": 0.9197,
+              "psnr": 19.81
+            },
+            "theta-1B": {
+              "src": "/blogs/antitheta/banner_t1B_norm.webp",
+              "r2": 0.9054,
+              "psnr": 19.1
+            },
+            "theta-3B": {
+              "src": "/blogs/antitheta/banner_t3B_norm.webp",
+              "r2": -6.7108,
+              "psnr": -0.01
+            }
+          }
+        },
+        "shuf": {
+          "label": "Scrambled into static \u2192 unscrambled",
+          "short": "Global static",
+          "input": "/blogs/antitheta/banner_static.webp",
+          "inputLabel": "All pixels scrambled into static",
+          "outputs": {
+            "theta-200M": {
+              "src": "/blogs/antitheta/banner_t200M_unshuf.webp",
+              "r2": 0.536,
+              "psnr": 12.19
+            },
+            "theta-1B": {
+              "src": "/blogs/antitheta/banner_t1B_unshuf.webp",
+              "r2": 0.7112,
+              "psnr": 14.25
+            },
+            "theta-3B": {
+              "src": "/blogs/antitheta/banner_t3B_unshuf.webp",
+              "r2": 0.8384,
+              "psnr": 16.77
+            }
+          }
+        },
+        "wtshuf": {
+          "label": "Shuffled inside each 256-float chunk",
+          "short": "Within-chunk",
+          "input": "/blogs/antitheta/banner_wtshuf_in.webp",
+          "inputLabel": "Shuffled only inside each 256-float chunk",
+          "outputs": {
+            "theta-200M": {
+              "src": "/blogs/antitheta/banner_t200M_wtshuf.webp",
+              "r2": 0.8516,
+              "psnr": 17.14
+            },
+            "theta-1B": {
+              "src": "/blogs/antitheta/banner_t1B_wtshuf.webp",
+              "r2": 0.8026,
+              "psnr": 15.9
+            },
+            "theta-3B": {
+              "src": "/blogs/antitheta/banner_t3B_wtshuf.webp",
+              "r2": 0.854,
+              "psnr": 17.21
+            }
+          }
+        }
+      },
+      "controls3B": {
+        "per_tok_std_r2": -0.4849,
+        "iid_plus_dc_r2": 0.8899
+      }
+    }
+  }
+}

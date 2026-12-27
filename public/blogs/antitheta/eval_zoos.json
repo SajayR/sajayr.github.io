@@ -1,0 +1,259 @@
+{
+  "models": [
+    "200M",
+    "1B",
+    "3B"
+  ],
+  "real_vs_shuf": {
+    "ResNet18_C10": {
+      "title": "ResNet-18 (CIFAR-10)",
+      "real": [
+        0.6011,
+        0.7303,
+        0.7224
+      ],
+      "shuf": [
+        0.547,
+        0.703,
+        0.7209
+      ]
+    },
+    "ViT_S_C10": {
+      "title": "ViT-S (CIFAR-10)",
+      "real": [
+        0.6676,
+        0.7709,
+        0.855
+      ],
+      "shuf": [
+        0.64,
+        0.762,
+        0.8552
+      ]
+    },
+    "GPT2_LM1B": {
+      "title": "GPT-2 (LM1B)",
+      "real": [
+        0.8753,
+        0.8734,
+        0.91
+      ],
+      "shuf": [
+        0.9111,
+        0.9036,
+        0.9237
+      ],
+      "blocks_real": [
+        0.9122,
+        0.9002,
+        0.9244
+      ],
+      "blocks_shuf": [
+        0.9004,
+        0.8961,
+        0.9222
+      ]
+    }
+  },
+  "r2_4_defs_3B": {
+    "GPT2_LM1B_full": {
+      "real": {
+        "pooled_tensor_centered": 0.9099,
+        "pooled_global_mean": 0.9099,
+        "per_tensor_mean": 0.8282,
+        "per_tensor_median": 0.8954
+      },
+      "shuf": {
+        "pooled_tensor_centered": 0.9294,
+        "pooled_global_mean": 0.9295,
+        "per_tensor_mean": 0.8486,
+        "per_tensor_median": 0.8817
+      }
+    },
+    "GPT2_LM1B_blocks": {
+      "real": {
+        "pooled_tensor_centered": 0.9301,
+        "pooled_global_mean": 0.9302,
+        "per_tensor_mean": 0.8654,
+        "per_tensor_median": 0.8995
+      },
+      "shuf": {
+        "pooled_tensor_centered": 0.9282,
+        "pooled_global_mean": 0.9282,
+        "per_tensor_mean": 0.8626,
+        "per_tensor_median": 0.8817
+      }
+    },
+    "ResNet18_C10": {
+      "real": {
+        "pooled_tensor_centered": 0.7247,
+        "pooled_global_mean": 0.7249,
+        "per_tensor_mean": 0.7902,
+        "per_tensor_median": 0.8469
+      },
+      "shuf": {
+        "pooled_tensor_centered": 0.7207,
+        "pooled_global_mean": 0.7209,
+        "per_tensor_mean": 0.784,
+        "per_tensor_median": 0.8352
+      }
+    },
+    "ViT_S_C10": {
+      "real": {
+        "pooled_tensor_centered": 0.8553,
+        "pooled_global_mean": 0.8553,
+        "per_tensor_mean": 0.8526,
+        "per_tensor_median": 0.8578
+      },
+      "shuf": {
+        "pooled_tensor_centered": 0.8552,
+        "pooled_global_mean": 0.8552,
+        "per_tensor_mean": 0.8521,
+        "per_tensor_median": 0.8584
+      }
+    }
+  },
+  "baselines": {
+    "ResNet18_C10": {
+      "orig": 91.003,
+      "orig_m00": 91.03,
+      "theta3b_0": 85.857,
+      "theta3b_0_m00": 86.59,
+      "theta3b_10_m00": 88.63,
+      "theta3b_10_sec": 613.3,
+      "theta3b_10_r2": 0.7828,
+      "noisebp": 89.41,
+      "noisebp_m00": 89.42,
+      "int3": 89.497,
+      "int3_m00": 89.26,
+      "int3_r2": 0.9726,
+      "int2": 86.83,
+      "int2_m00": 86.16
+    },
+    "ResNet18_C100": {
+      "orig": 70.463,
+      "orig_m00": 69.75,
+      "theta3b_0": 61.377,
+      "theta3b_0_m00": 61.72,
+      "theta3b_10_m00": 66.46,
+      "theta3b_10_sec": 527.0,
+      "theta3b_10_r2": 0.8539,
+      "noisebp": 66.167,
+      "noisebp_m00": 65.62,
+      "int3": 68.43,
+      "int3_m00": 68.11,
+      "int3_r2": 0.9479,
+      "int2": 63.157,
+      "int2_m00": 62.58
+    },
+    "ViT_S_C10": {
+      "orig": 85.127,
+      "orig_m00": 85.12,
+      "theta3b_0": 74.383,
+      "theta3b_0_m00": 72.89,
+      "theta3b_10_m00": 81.87,
+      "theta3b_10_sec": 1113.0,
+      "theta3b_10_r2": 0.8885,
+      "noisebp": 82.197,
+      "noisebp_m00": 82.76,
+      "int3": 83.27,
+      "int3_m00": 83.19,
+      "int3_r2": 0.956,
+      "int2": 79.25,
+      "int2_m00": 78.17
+    },
+    "GPT2_LM1B": {
+      "orig": 6.078,
+      "orig_m00": 6.001,
+      "theta3b_0": 7.606,
+      "theta3b_0_m00": 7.741,
+      "theta3b_10_m00": 7.101,
+      "theta3b_10_sec": 1320.8,
+      "theta3b_10_r2": 0.9563,
+      "noisebp": 6.666,
+      "noisebp_m00": 6.657,
+      "int3": 6.514,
+      "int3_m00": 6.399,
+      "int3_r2": 0.9521,
+      "int2": 7.69,
+      "int2_m00": 7.529
+    }
+  },
+  "matched_rate": {
+    "vit_s_c10_acc_pct": {
+      "1.5_bw": {
+        "NoiseBP_b0.05": 24.4,
+        "Theta3B_0step": 31.2,
+        "Theta3B_1d_exact": 63.5
+      },
+      "2.0_bw": {
+        "INT_fair": 78.2,
+        "NoiseBP_b0.05": 66.2,
+        "Theta3B_0step": 51.1,
+        "Theta3B_1d_exact": 73.4
+      },
+      "3.0_bw": {
+        "INT_fair": 83.2,
+        "NoiseBP_b0.05": 80.0,
+        "Theta3B_0step": 69.3,
+        "Theta3B_1d_exact": 75.8
+      },
+      "4.0_bw": {
+        "INT_fair": 84.6,
+        "NoiseBP_b0.05": 81.9,
+        "Theta3B_0step": 74.2,
+        "Theta3B_1d_exact": 76.0
+      }
+    },
+    "gpt2_lm1b_wt2_loss": {
+      "1.5_bw": {
+        "NoiseBP_b0.05": 9.99,
+        "Theta3B_0step": 8.75
+      },
+      "2.0_bw": {
+        "INT_fair": 7.53,
+        "NoiseBP_b0.05": 8.49,
+        "Theta3B_0step": 8.56
+      },
+      "3.0_bw": {
+        "INT_fair": 6.4,
+        "NoiseBP_b0.05": 6.94,
+        "Theta3B_0step": 7.64
+      },
+      "4.0_bw": {
+        "INT_fair": 6.13,
+        "NoiseBP_b0.05": 6.76,
+        "Theta3B_0step": 7.57
+      }
+    }
+  },
+  "vits_error": {
+    "orig": 85.127,
+    "sizes": [
+      {
+        "id": "theta-200M",
+        "label": "Theta-200M",
+        "theta": 34.003,
+        "rownorm": 54.2,
+        "shuffled": 82.5,
+        "shrink_c": 1.25
+      },
+      {
+        "id": "theta-1B",
+        "label": "Theta-1B",
+        "theta": 65.433,
+        "rownorm": 71.4,
+        "shuffled": 82.7,
+        "shrink_c": 1.16
+      },
+      {
+        "id": "theta-3B",
+        "label": "Theta-3B",
+        "theta": 74.383,
+        "rownorm": 77.3,
+        "shuffled": 83.1,
+        "shrink_c": 1.15
+      }
+    ]
+  }
+}

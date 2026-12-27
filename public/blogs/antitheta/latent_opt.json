@@ -1,0 +1,586 @@
+{
+  "core": [
+    {
+      "group": "Baselines",
+      "id": "adam_const",
+      "label": "Adam (const LR)",
+      "steps": [
+        5380,
+        8090,
+        8190,
+        6690,
+        5320,
+        5800,
+        5850,
+        7040,
+        4950,
+        6140
+      ],
+      "median": 5995.0,
+      "color": "muted",
+      "note": "32s"
+    },
+    {
+      "group": "Baselines",
+      "id": "sgd_mom",
+      "label": "SGD + momentum",
+      "steps": [
+        4340,
+        5780,
+        4330,
+        4850,
+        4170,
+        4690,
+        4210,
+        4370,
+        4000,
+        5360
+      ],
+      "median": 4355.0,
+      "color": "muted",
+      "note": "beats const-LR Adam"
+    },
+    {
+      "group": "Matching plain Theta-200M",
+      "id": "theta_plain",
+      "label": "Theta-200M (plain)",
+      "steps": [
+        4510,
+        3350,
+        3820,
+        4930,
+        4190,
+        2980,
+        3510,
+        3440,
+        3700,
+        5430
+      ],
+      "median": 3760.0,
+      "color": "obj",
+      "note": "95s"
+    },
+    {
+      "group": "Matching plain Theta-200M",
+      "id": "orth_const",
+      "label": "Random rotation (const LR)",
+      "steps": [
+        3520,
+        4120,
+        3550,
+        4960,
+        4390,
+        3890,
+        3910,
+        3790,
+        3550,
+        3790
+      ],
+      "median": 3840.0,
+      "color": "riid",
+      "note": "p = 0.85 vs plain"
+    },
+    {
+      "group": "Matching plain Theta-200M",
+      "id": "adam_warm",
+      "label": "Adam + warmup-cos (held-out)",
+      "steps": [
+        2820,
+        4170,
+        4210,
+        3220,
+        3480,
+        3800,
+        3170,
+        4310,
+        3200,
+        5010
+      ],
+      "median": 3640.0,
+      "color": "uiid",
+      "note": "p = 0.94 vs plain"
+    },
+    {
+      "group": "Matching Theta-200M + norm shell",
+      "id": "theta_shell",
+      "label": "Theta-200M + norm shell",
+      "steps": [
+        3110,
+        2710,
+        2560,
+        3320,
+        3610,
+        2760,
+        3050,
+        2840,
+        2720,
+        2850
+      ],
+      "median": 2845.0,
+      "color": "obj",
+      "note": "72s (HO: 2,805)"
+    },
+    {
+      "group": "Matching Theta-200M + norm shell",
+      "id": "orth_warm",
+      "label": "Random rotation + warmup-cos",
+      "steps": [
+        2670,
+        2790,
+        2800,
+        2910,
+        2560,
+        2710,
+        2870,
+        3160,
+        2960,
+        2960
+      ],
+      "median": 2835.0,
+      "color": "ours",
+      "note": "7s \u00b7 10\u00d7 faster (HO: 2,855)"
+    },
+    {
+      "group": "Dedicated optimizer",
+      "id": "muon",
+      "label": "Muon + Adam (no VAE)",
+      "steps": [
+        890,
+        830,
+        790,
+        770,
+        720,
+        880,
+        780,
+        740,
+        720,
+        910
+      ],
+      "median": 785.0,
+      "color": "ours",
+      "note": "2.5s \u00b7 3.6\u00d7 fewer"
+    }
+  ],
+  "controls": [
+    {
+      "group": "Schedule & shell ablations",
+      "id": "orth_rev",
+      "label": "Random rot. reversal (high\u2192low)",
+      "steps": [
+        4600,
+        10000,
+        6900,
+        10000,
+        4170,
+        6140,
+        6430,
+        7400,
+        5250,
+        6510
+      ],
+      "median": 6470.0,
+      "color": "muted",
+      "note": "p = 0.002 vs shell"
+    },
+    {
+      "group": "Schedule & shell ablations",
+      "id": "orth_decay",
+      "label": "Random rot. decay-only (HO)",
+      "steps": [
+        5200,
+        4320,
+        4360,
+        2840,
+        3650,
+        3960,
+        10000,
+        3610,
+        3140,
+        7850
+      ],
+      "median": 4140.0,
+      "color": "muted",
+      "note": "p = 0.002 vs shell"
+    },
+    {
+      "group": "Schedule & shell ablations",
+      "id": "orth_shell",
+      "label": "Random rot. + shell (lr 0.009)",
+      "steps": [
+        3180,
+        4080,
+        4070,
+        4080,
+        3750,
+        4450,
+        5860,
+        3890,
+        3790,
+        4540
+      ],
+      "median": 4075.0,
+      "color": "muted",
+      "note": "linear gain = 1 (p = 0.002)"
+    },
+    {
+      "group": "Schedule & shell ablations",
+      "id": "theta_plain_warm",
+      "label": "Theta plain + warmup-cos (HO)",
+      "steps": [
+        3310,
+        4830,
+        3340,
+        3450,
+        5980,
+        4170,
+        4580,
+        3620,
+        3310,
+        4740
+      ],
+      "median": 3895.0,
+      "color": "uiid",
+      "note": "compounds early ramp (p = 0.002)"
+    },
+    {
+      "group": "Theta basis & preconditioners",
+      "id": "theta_p0",
+      "label": "Theta P\u2080 static eigenbasis",
+      "steps": [
+        3110,
+        3360,
+        3120,
+        3840,
+        3330,
+        2400,
+        3410,
+        3990,
+        3510,
+        3400
+      ],
+      "median": 3380.0,
+      "color": "riid",
+      "note": "12% faster than random (p = 0.006)"
+    },
+    {
+      "group": "Theta basis & preconditioners",
+      "id": "orth_warm_ho",
+      "label": "Random rot. + warmup-cos (HO)",
+      "steps": [
+        2660,
+        2840,
+        2870,
+        2960,
+        2680,
+        2940,
+        2940,
+        2930,
+        2700,
+        2670
+      ],
+      "median": 2855.0,
+      "color": "ours",
+      "note": "p = 0.90 vs shell (2,805)"
+    },
+    {
+      "group": "Theta basis & preconditioners",
+      "id": "gradcov",
+      "label": "GradCov eigenbasis (no Theta)",
+      "steps": [
+        1670,
+        1780,
+        1760,
+        1920,
+        1980,
+        2010,
+        1970,
+        1670,
+        1970,
+        1990
+      ],
+      "median": 1945.0,
+      "color": "obj",
+      "note": "11s"
+    },
+    {
+      "group": "Theta basis & preconditioners",
+      "id": "muon2",
+      "label": "Muon + Adam (no VAE)",
+      "steps": [
+        890,
+        830,
+        790,
+        770,
+        720,
+        880,
+        780,
+        740,
+        720,
+        910
+      ],
+      "median": 785.0,
+      "color": "ours",
+      "note": "2.5s"
+    }
+  ],
+  "trajectories": {
+    "theta_plain": [
+      [
+        1,
+        11.29,
+        0.0549,
+        11.53
+      ],
+      [
+        10,
+        11.49,
+        0.0724,
+        11.88
+      ],
+      [
+        50,
+        11.87,
+        0.1055,
+        23.59
+      ],
+      [
+        100,
+        12.21,
+        0.1089,
+        27.58
+      ],
+      [
+        250,
+        13.07,
+        0.1285,
+        36.79
+      ],
+      [
+        500,
+        14.15,
+        0.1531,
+        45.03
+      ],
+      [
+        1000,
+        15.66,
+        0.4881,
+        51.64
+      ],
+      [
+        1500,
+        16.75,
+        0.2003,
+        56.34
+      ],
+      [
+        2000,
+        17.63,
+        1.2017,
+        60.75
+      ],
+      [
+        2500,
+        18.29,
+        0.3149,
+        62.45
+      ],
+      [
+        3000,
+        18.9,
+        0.7918,
+        62.99
+      ],
+      [
+        3500,
+        19.47,
+        0.2648,
+        62.83
+      ],
+      [
+        4000,
+        20.01,
+        0.9198,
+        62.25
+      ],
+      [
+        4500,
+        20.54,
+        0.6403,
+        66.04
+      ]
+    ],
+    "theta_shell": [
+      [
+        1,
+        11.31,
+        0.0596,
+        14.37
+      ],
+      [
+        10,
+        11.31,
+        0.0833,
+        12.89
+      ],
+      [
+        50,
+        11.31,
+        0.1181,
+        24.01
+      ],
+      [
+        100,
+        11.31,
+        0.1358,
+        30.79
+      ],
+      [
+        250,
+        11.31,
+        0.1935,
+        37.8
+      ],
+      [
+        500,
+        11.31,
+        0.2149,
+        46.07
+      ],
+      [
+        1000,
+        11.31,
+        0.2774,
+        51.61
+      ],
+      [
+        1500,
+        11.31,
+        0.3131,
+        56.55
+      ],
+      [
+        2000,
+        12.97,
+        0.3111,
+        60.76
+      ],
+      [
+        2500,
+        14.1,
+        0.2785,
+        63.95
+      ],
+      [
+        3000,
+        15.09,
+        0.295,
+        65.27
+      ],
+      [
+        3500,
+        15.95,
+        0.2467,
+        64.1
+      ],
+      [
+        4000,
+        16.71,
+        0.2549,
+        64.04
+      ],
+      [
+        4500,
+        17.34,
+        0.2515,
+        67.35
+      ]
+    ],
+    "theta_plain_warmup": [
+      [
+        1,
+        11.28,
+        0.0628,
+        13.43
+      ],
+      [
+        10,
+        11.32,
+        0.063,
+        14.14
+      ],
+      [
+        50,
+        11.44,
+        0.1315,
+        22.42
+      ],
+      [
+        100,
+        11.53,
+        0.1644,
+        26.08
+      ],
+      [
+        250,
+        11.77,
+        0.1986,
+        37.83
+      ],
+      [
+        500,
+        12.1,
+        0.2381,
+        44.77
+      ],
+      [
+        1000,
+        12.89,
+        0.2418,
+        48.91
+      ],
+      [
+        1500,
+        13.85,
+        0.2586,
+        49.7
+      ],
+      [
+        2000,
+        14.81,
+        0.254,
+        57.78
+      ],
+      [
+        2500,
+        15.34,
+        0.2354,
+        61.15
+      ],
+      [
+        3000,
+        15.58,
+        0.2723,
+        62.69
+      ],
+      [
+        3500,
+        15.67,
+        0.2593,
+        63.67
+      ],
+      [
+        4000,
+        15.73,
+        0.286,
+        63.92
+      ],
+      [
+        4500,
+        15.79,
+        0.2939,
+        64.18
+      ]
+    ]
+  }
+}
